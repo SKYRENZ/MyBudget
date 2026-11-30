@@ -1,3 +1,4 @@
+import { isValidAccountType } from "@/lib/account-balance";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(
@@ -36,6 +37,10 @@ export async function PUT(
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return Response.json({ error: "Invalid request payload" }, { status: 400 });
+
+  if (body.type !== undefined && !isValidAccountType(body.type)) {
+    return Response.json({ error: "Invalid account type." }, { status: 400 });
+  }
 
   const payload = { ...body };
   delete payload.id;

@@ -102,6 +102,7 @@ export const api = {
         username: string | null;
         is_new_user?: number | boolean | null;
         hide_amounts?: boolean;
+        overspending_protection?: boolean;
         hide_dashboard?: boolean;
         hide_category_budgets?: boolean;
         hide_transactions?: boolean;
@@ -113,6 +114,7 @@ export const api = {
       full_name?: string;
       is_new_user?: number;
       hide_amounts?: boolean;
+      overspending_protection?: boolean;
       hide_dashboard?: boolean;
       hide_category_budgets?: boolean;
       hide_transactions?: boolean;
@@ -239,6 +241,21 @@ export const api = {
     delete: (id: string) => authorizedFetch(`/api/recurring-transactions/${id}`, { method: "DELETE" }),
     pause: (id: string) => authorizedFetch(`/api/recurring-transactions/${id}`, { method: "PUT", body: JSON.stringify({ status: "paused" }) }),
     resume: (id: string) => authorizedFetch(`/api/recurring-transactions/${id}`, { method: "PUT", body: JSON.stringify({ status: "active" }) }),
+    process: () =>
+      authorizedFetch("/api/recurring-transactions/process", { method: "POST" }) as Promise<{
+        generated: number;
+        skipped: number;
+        skippedLogs: import("@/lib/database-types").RecurringTransactionLog[];
+      }>,
+    logs: (unreadOnly = false) =>
+      authorizedFetch(`/api/recurring-transactions/logs${unreadOnly ? "?unread=1" : ""}`) as Promise<
+        import("@/lib/database-types").RecurringTransactionLog[]
+      >,
+    acknowledgeLogs: (ids?: string[]) =>
+      authorizedFetch("/api/recurring-transactions/logs", {
+        method: "PATCH",
+        body: JSON.stringify(ids ? { ids } : { all: true }),
+      }) as Promise<{ ok: boolean }>,
   },
   savingsGoals: {
     list: () => authorizedFetch("/api/savings-goals"),

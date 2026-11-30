@@ -1,3 +1,4 @@
+import { isValidAccountType } from "@/lib/account-balance";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
@@ -16,6 +17,9 @@ export async function POST(request: Request) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
   const body = await request.json();
+  if (body.type !== undefined && !isValidAccountType(body.type)) {
+    return Response.json({ error: "Invalid account type." }, { status: 400 });
+  }
   const { data, error } = await auth.supabase.from("accounts").insert({ ...body, user_id: auth.user.id }).select().single();
   if (error) return jsonError(error, 500);
 

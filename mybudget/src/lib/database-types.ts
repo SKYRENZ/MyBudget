@@ -1,8 +1,19 @@
+export type AccountType =
+  | "cash"
+  | "wallet"
+  | "bank"
+  | "savings"
+  | "credit_card"
+  | "loan"
+  | "gcash"
+  | "maya"
+  | "other";
+
 export type Account = {
   id: string;
   user_id: string;
   name: string;
-  type: "cash" | "bank" | "savings" | "credit_card" | "gcash" | "maya" | "other";
+  type: AccountType;
   balance: number | string;
   color: string | null;
   created_at: string;
@@ -69,6 +80,22 @@ export type RecurringTransaction = {
   created_at: string;
   updated_at: string;
   categories?: { name: string; color: string | null; icon: string | null } | null;
+  accounts?: { name: string; type: string } | null;
+};
+
+export type RecurringTransactionLog = {
+  id: string;
+  user_id: string;
+  recurring_transaction_id: string;
+  account_id: string | null;
+  occurrence_date: string;
+  amount: number | string;
+  status: "generated" | "skipped";
+  reason: string | null;
+  message: string;
+  acknowledged: boolean;
+  created_at: string;
+  recurring_transactions?: { name: string; type: string } | null;
   accounts?: { name: string; type: string } | null;
 };
 

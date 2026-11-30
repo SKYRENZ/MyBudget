@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AccountBalancePreview } from "@/components/transactions/AccountBalancePreview";
+import { evaluateTransactionBalance, shouldBlockOverspending } from "@/lib/account-balance";
 import { api } from "@/lib/api";
+import { useOverspendingProtection } from "@/lib/app-preferences";
 import { getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Account, Category, Transaction } from "@/lib/database-types";
 import { isTransactionEditable } from "@/components/transactions/TransactionActionsMenu";
@@ -30,8 +33,41 @@ export function EditTransactionModal({ transaction, categories, accounts, onClos
   const [notes, setNotes] = useState(transaction.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const overspendingProtection = useOverspendingProtection();
 
   const panelRef = useRef<HTMLElement>(null);
+
+  const selectedAccount = useMemo(
+    () => accounts.find((acc) => acc.id === accountId),
+    [accounts, accountId],
+  );
+  const storedAmount = useMemo(() => {
+    const parsed = Number(amount);
+    return Number.isFinite(parsed) && parsed > 0 ? toStoredUsd(parsed) : 0;
+  }, [amount]);
+
+  const balanceEvaluation = useMemo(() => {
+    if (!selectedAccount) return null;
+    return evaluateTransactionBalance({
+      account: selectedAccount,
+      transactionType: transaction.type,
+      amount: storedAmount,
+      overspendingProtection,
+      existingTransaction: transaction,
+    });
+  }, [selectedAccount, transaction, storedAmount, overspendingProtection]);
+
+  // Also check if moving/reducing an income transaction would make its original account negative
+  const originalAccountNegativeBlock = useMemo(() => {
+    if (transaction.type !== "income" || !transaction.account_id) return false;
+    if (accountId === transaction.account_id) return false;
+    const origAccount = accounts.find((acc) => acc.id === transaction.account_id);
+    if (!origAccount) return false;
+    const nextOrigBalance = Number(origAccount.balance) - (Number(transaction.amount) || 0);
+    return nextOrigBalance < 0 && shouldBlockOverspending(origAccount.type, overspendingProtection);
+  }, [transaction, accountId, accounts, overspendingProtection]);
+
+  const isEditBlocked = Boolean(balanceEvaluation?.isBlocked) || originalAccountNegativeBlock;
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -43,6 +79,10 @@ export function EditTransactionModal({ transaction, categories, accounts, onClos
 
   async function handleSave() {
     if (!editable) return;
+    if (isEditBlocked) {
+      setError("Insufficient Funds. Please select another account or reduce the transaction amount.");
+      return;
+    }
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError("Amount must be greater than zero.");
@@ -190,6 +230,14 @@ export function EditTransactionModal({ transaction, categories, accounts, onClos
             </select>
           </label>
 
+          <AccountBalancePreview
+            account={selectedAccount}
+            transactionType={transaction.type}
+            storedAmount={storedAmount}
+            overspendingProtection={overspendingProtection}
+            existingTransaction={transaction}
+          />
+
           <label className="block sm:col-span-2">
             <span className={labelClass}>Notes</span>
             <textarea
@@ -220,9 +268,9 @@ export function EditTransactionModal({ transaction, categories, accounts, onClos
           {editable && (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || isEditBlocked}
               onClick={handleSave}
-              className="border-2 border-ink bg-ember-deep px-4 py-2 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-ember-deep/90 disabled:opacity-60"
+              className="border-2 border-ink bg-ember-deep px-4 py-2 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-ember-deep/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Saving…" : "Save changes"}
             </button>

@@ -27,6 +27,10 @@ export async function GET(request: Request) {
     typeof auth.user.user_metadata?.hide_amounts === "boolean"
       ? auth.user.user_metadata.hide_amounts
       : false;
+  const metaOverspending =
+    typeof auth.user.user_metadata?.overspending_protection === "boolean"
+      ? auth.user.user_metadata.overspending_protection
+      : true;
   const metaConfig = (auth.user.user_metadata?.privacy_config ?? {}) as Record<string, unknown>;
 
   const sectionFlags: Record<PrivacyConfigKey, boolean> = {
@@ -49,6 +53,10 @@ export async function GET(request: Request) {
   return Response.json({
     ...data,
     hide_amounts: typeof data.hide_amounts === "boolean" ? data.hide_amounts : metaHide,
+    overspending_protection:
+      typeof data.overspending_protection === "boolean"
+        ? data.overspending_protection
+        : metaOverspending,
     ...sectionFlags,
   });
 }
@@ -68,6 +76,9 @@ export async function PUT(request: Request) {
   }
   if (typeof body.hide_amounts === "boolean") {
     updates.hide_amounts = body.hide_amounts;
+  }
+  if (typeof body.overspending_protection === "boolean") {
+    updates.overspending_protection = body.overspending_protection;
   }
   for (const key of PRIVACY_CONFIG_KEYS) {
     if (typeof body[key] === "boolean") {
@@ -113,6 +124,9 @@ export async function PUT(request: Request) {
     };
     if (typeof updates.hide_amounts === "boolean") {
       nextUserMetadata.hide_amounts = updates.hide_amounts;
+    }
+    if (typeof updates.overspending_protection === "boolean") {
+      nextUserMetadata.overspending_protection = updates.overspending_protection;
     }
 
     if (process.env.SUPABASE_SECRET_KEY) {

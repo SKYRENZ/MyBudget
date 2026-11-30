@@ -328,3 +328,46 @@ export function useBudgetBehavior(): BudgetBehavior {
     getServerBudgetBehaviorSnapshot,
   );
 }
+
+// ─── Overspending Protection ────────────────────────────────────────────────────
+const OVERSPENDING_PROTECTION_KEY = "mybudget-overspending-protection";
+const OVERSPENDING_PROTECTION_EVENT = "mybudget-overspending-protection-change";
+
+export function getOverspendingProtection(): boolean {
+  const userId = getCurrentUserIdSync();
+  if (typeof window === "undefined") return true;
+  const stored = window.localStorage.getItem(scopedKey(OVERSPENDING_PROTECTION_KEY, userId));
+  return stored === "false" ? false : true;
+}
+
+export function updateOverspendingProtection(enabled: boolean) {
+  const userId = getCurrentUserIdSync();
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(scopedKey(OVERSPENDING_PROTECTION_KEY, userId), String(enabled));
+  window.dispatchEvent(new Event(OVERSPENDING_PROTECTION_EVENT));
+}
+
+export function subscribeOverspendingProtection(callback: () => void) {
+  window.addEventListener(OVERSPENDING_PROTECTION_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(OVERSPENDING_PROTECTION_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+export function getOverspendingProtectionSnapshot(): boolean {
+  return getOverspendingProtection();
+}
+
+export function getServerOverspendingProtectionSnapshot(): boolean {
+  return true;
+}
+
+export function useOverspendingProtection(): boolean {
+  return useSyncExternalStore(
+    subscribeOverspendingProtection,
+    getOverspendingProtectionSnapshot,
+    getServerOverspendingProtectionSnapshot,
+  );
+}

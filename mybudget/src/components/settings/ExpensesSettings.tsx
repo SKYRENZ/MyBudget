@@ -28,6 +28,8 @@ import {
   subscribeDefaultPageSize,
   updateDefaultPageSize,
   type DefaultPageSize,
+  useOverspendingProtection,
+  updateOverspendingProtection,
 } from "@/lib/app-preferences";
 import {
   getTransactionDisplayMode,
@@ -89,6 +91,7 @@ export function ExpensesSettings() {
     getTransactionInteractionSnapshot,
     getServerTransactionInteractionSnapshot,
   );
+  const overspendingProtection = useOverspendingProtection();
 
   // Fallback reads for initial render (SSR returns defaults; client useSyncExternalStore takes over)
   const resolvedLayout = layout ?? getExpenseLayout();
@@ -289,6 +292,43 @@ export function ExpensesSettings() {
         </fieldset>
         <p className="mt-2 text-xs leading-relaxed text-ink-soft dark:text-[#cfc2af]">
           Detail Card opens a floating sheet. Inline Expand shows details in the list.
+        </p>
+      </section>
+
+      {/* Overspending Protection */}
+      <section>
+        <p className="text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-soft dark:text-[#cfc2af]">
+          Overspending Protection
+        </p>
+        <fieldset className="mt-2">
+          <legend className="sr-only">Overspending protection</legend>
+          <div className="grid grid-cols-2 border border-ink/15 dark:border-white/10">
+            {[
+              { value: true, label: "Prevent Overspending" },
+              { value: false, label: "Allow Negative Balances" },
+            ].map(({ value, label }, i) => (
+              <button
+                key={String(value)}
+                type="button"
+                onClick={() => {
+                  updateOverspendingProtection(value);
+                  void api.profile.update({ overspending_protection: value }).catch(() => {});
+                }}
+                className={`py-3 text-sm font-bold transition-colors ${i > 0 ? "border-l border-ink/15 dark:border-white/10" : ""} ${
+                  overspendingProtection === value
+                    ? "bg-ink text-paper dark:bg-[#f7eddd] dark:text-[#17120f]"
+                    : "text-ink-soft hover:text-ink dark:text-[#cfc2af] dark:hover:text-white"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <p className="mt-2 text-xs leading-relaxed text-ink-soft dark:text-[#cfc2af]">
+          {overspendingProtection
+            ? "Default. Blocks expenses that exceed the available balance on asset accounts (cash, wallet, bank, e-wallets). Credit cards and loans are always allowed to go negative."
+            : "Allows expenses to push any account balance below zero."}
         </p>
       </section>
     </div>

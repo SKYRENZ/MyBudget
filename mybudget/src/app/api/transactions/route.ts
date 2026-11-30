@@ -1,14 +1,9 @@
+import { shouldBlockOverspending, transactionBalanceDelta } from "@/lib/account-balance";
+import { getUserOverspendingProtection } from "@/lib/overspending-server";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 const ALLOWED_PAGE_SIZES = new Set([10, 25, 50, 100]);
 const ALLOWED_TYPES = new Set(["income", "expense", "transfer"]);
-
-function transactionBalanceDelta(type: unknown, amount: number) {
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  if (type === "income") return amount;
-  if (type === "expense") return -amount;
-  return 0;
-}
 
 function sanitizeSearchTerm(raw: string): string {
   return raw.replace(/[,()%*]/g, " ").trim();
@@ -135,7 +130,7 @@ export async function POST(request: Request) {
   if (accountId && delta !== 0) {
     const { data: account, error: accountError } = await auth.supabase
       .from("accounts")
-      .select("id,balance")
+      .select("id,name,type,balance")
       .eq("id", accountId)
       .eq("user_id", auth.user.id)
       .single();
@@ -151,7 +146,19 @@ export async function POST(request: Request) {
 
     const nextBalance = originalBalance + delta;
     if (nextBalance < 0) {
-      return Response.json({ error: "Insufficient balance in selected account." }, { status: 400 });
+      const overspendingProtection = await getUserOverspendingProtection(auth.supabase, auth.user);
+      if (shouldBlockOverspending(account.type, overspendingProtection)) {
+        return Response.json(
+          {
+            error: "Insufficient Funds. Please select another account or reduce the transaction amount.",
+            code: "INSUFFICIENT_FUNDS",
+            accountName: account.name,
+            availableBalance: originalBalance,
+            transactionAmount: amount,
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const { error: updateError } = await auth.supabase

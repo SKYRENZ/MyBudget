@@ -8,7 +8,7 @@ export type BackupAccount = {
   id: string;
   user_id?: string;
   name: string;
-  type: "cash" | "bank" | "savings" | "credit_card" | "gcash" | "maya" | "other";
+  type: import("@/lib/database-types").AccountType;
   balance: number | string;
   color?: string | null;
   created_at?: string;

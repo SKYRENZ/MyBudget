@@ -1,3 +1,5 @@
+import { shouldBlockOverspending } from "@/lib/account-balance";
+import { getUserOverspendingProtection } from "@/lib/overspending-server";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
@@ -30,7 +32,7 @@ export async function POST(request: Request) {
 
   const { data: accounts, error: accountError } = await auth.supabase
     .from("accounts")
-    .select("id,balance")
+    .select("id,name,type,balance")
     .eq("user_id", auth.user.id)
     .in("id", [fromAccountId, toAccountId]);
 
@@ -52,7 +54,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid account balance data." }, { status: 500 });
   }
   if (fromBalance < amount) {
-    return Response.json({ error: "Insufficient balance in source account." }, { status: 400 });
+    const overspendingProtection = await getUserOverspendingProtection(auth.supabase, auth.user);
+    if (shouldBlockOverspending(fromAccount.type, overspendingProtection)) {
+      return Response.json({ error: "Insufficient balance in source account." }, { status: 400 });
+    }
   }
 
   const nextFromBalance = fromBalance - amount;

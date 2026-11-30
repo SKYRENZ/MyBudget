@@ -430,7 +430,7 @@ export function TransactionFilters({
       {/* Mobile slide-up filter sheet */}
       {mobileOpen ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px]"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setMobileOpen(false);
