@@ -7,7 +7,7 @@ import { formatCurrency } from "@/lib/currency";
 import { Container } from "@/components/ui/Container";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { Account, Category, RecurringTransaction } from "@/lib/database-types";
+import type { Account, Category, RecurringTransaction, RecurringTransactionLog } from "@/lib/database-types";
 import { CreateRecurringModal } from "@/components/transactions/CreateRecurringModal";
 
 const FREQUENCY_LABELS: Record<string, string> = {
@@ -138,6 +138,7 @@ function RecurringCard({
 
 export default function RecurringTransactionsPage() {
   const [items, setItems] = useState<RecurringTransaction[]>([]);
+  const [logs, setLogs] = useState<RecurringTransactionLog[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -149,13 +150,16 @@ export default function RecurringTransactionsPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [recurring, dashboard] = await Promise.all([
+      await api.recurringTransactions.process().catch(() => {});
+      const [recurring, dashboard, recentLogs] = await Promise.all([
         api.recurringTransactions.list(),
         api.dashboard() as Promise<{ categories: Category[]; accounts: Account[] }>,
+        api.recurringTransactions.logs().catch(() => []),
       ]);
       setItems(recurring);
       setCategories(dashboard.categories ?? []);
       setAccounts(dashboard.accounts ?? []);
+      setLogs(recentLogs);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load recurring transactions.");
     } finally {
@@ -165,15 +169,22 @@ export default function RecurringTransactionsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api.recurringTransactions.list(),
-      api.dashboard() as Promise<{ categories: Category[]; accounts: Account[] }>,
-    ])
-      .then(([recurring, dashboard]) => {
+    api.recurringTransactions
+      .process()
+      .catch(() => {})
+      .then(() =>
+        Promise.all([
+          api.recurringTransactions.list(),
+          api.dashboard() as Promise<{ categories: Category[]; accounts: Account[] }>,
+          api.recurringTransactions.logs().catch(() => []),
+        ]),
+      )
+      .then(([recurring, dashboard, recentLogs]) => {
         if (cancelled) return;
         setItems(recurring);
         setCategories(dashboard.categories ?? []);
         setAccounts(dashboard.accounts ?? []);
+        setLogs(recentLogs);
       })
       .catch((reason) => {
         if (!cancelled) {
@@ -305,6 +316,62 @@ export default function RecurringTransactionsPage() {
           ))
         )}
       </div>
+
+      {/* Auto-generation & skipped logs */}
+      {logs.length > 0 && (
+        <section className="mt-8 border-t border-ink/15 pt-6 dark:border-white/10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[0.58rem] font-bold uppercase tracking-[0.18em] text-ink-soft">
+                Automation History
+              </p>
+              <h2 className="mt-1 font-display text-lg font-bold">
+                Recurring Transaction Logs
+              </h2>
+            </div>
+            {logs.some((l) => !l.acknowledged) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLogs((prev) => prev.map((l) => ({ ...l, acknowledged: true })));
+                  void api.recurringTransactions.acknowledgeLogs().catch(() => {});
+                }}
+                className="border border-ink/20 px-3 py-1.5 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-ink-soft hover:border-ink hover:text-ink dark:border-white/15 dark:text-[#cfc2af]"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+          <div className="mt-3 space-y-2">
+            {logs.slice(0, 15).map((log) => (
+              <div
+                key={log.id}
+                className={`border p-3 text-sm ${
+                  log.status === "skipped"
+                    ? "border-amber-500/30 bg-amber-50/70 dark:border-amber-500/20 dark:bg-amber-950/20"
+                    : "border-ink/15 bg-paper dark:border-white/10 dark:bg-[#211b17]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`text-[0.6rem] font-bold uppercase tracking-[0.12em] ${
+                      log.status === "skipped"
+                        ? "text-amber-700 dark:text-amber-300"
+                        : "text-green-700 dark:text-green-400"
+                    }`}
+                  >
+                    {log.status === "skipped" ? "Skipped" : "Generated"} · {log.occurrence_date}
+                  </span>
+                  <span className="text-xs font-semibold tabular-nums">
+                    {formatCurrency(Number(log.amount))}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-soft dark:text-[#cfc2af]">{log.message}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Create or edit modal */}
       {(showCreateModal || editingItem) && (

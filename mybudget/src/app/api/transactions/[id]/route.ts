@@ -1,11 +1,6 @@
+import { shouldBlockOverspending, transactionBalanceDelta } from "@/lib/account-balance";
+import { getUserOverspendingProtection } from "@/lib/overspending-server";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
-
-function transactionBalanceDelta(type: unknown, amount: number) {
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  if (type === "income") return amount;
-  if (type === "expense") return -amount;
-  return 0;
-}
 
 const EDIT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -77,13 +72,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
   const originalBalances = new Map<string, number>();
   const appliedBalances = new Map<string, number>();
+  let overspendingProtection: boolean | null = null;
 
   for (const [accountId, delta] of accountChanges) {
     if (delta === 0) continue;
 
     const { data: account, error: accountError } = await auth.supabase
       .from("accounts")
-      .select("id,balance")
+      .select("id,name,type,balance")
       .eq("id", accountId)
       .eq("user_id", auth.user.id)
       .single();
@@ -99,7 +95,20 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
     const updatedBalance = originalBalance + delta;
     if (updatedBalance < 0) {
-      return Response.json({ error: "Insufficient balance in selected account." }, { status: 400 });
+      if (overspendingProtection === null) {
+        overspendingProtection = await getUserOverspendingProtection(auth.supabase, auth.user);
+      }
+      if (shouldBlockOverspending(account.type, overspendingProtection)) {
+        return Response.json(
+          {
+            error: "Insufficient Funds. Please select another account or reduce the transaction amount.",
+            code: "INSUFFICIENT_FUNDS",
+            accountName: account.name,
+            availableBalance: originalBalance,
+          },
+          { status: 400 },
+        );
+      }
     }
 
     originalBalances.set(accountId, originalBalance);
@@ -185,7 +194,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   if (existingTx.account_id && delta !== 0) {
     const { data: account, error: accountError } = await auth.supabase
       .from("accounts")
-      .select("id,balance")
+      .select("id,name,type,balance")
       .eq("id", existingTx.account_id)
       .eq("user_id", auth.user.id)
       .single();
@@ -201,7 +210,13 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
 
     const updatedBalance = originalBalance - delta;
     if (updatedBalance < 0) {
-      return Response.json({ error: "Insufficient balance in selected account." }, { status: 400 });
+      const overspendingProtection = await getUserOverspendingProtection(auth.supabase, auth.user);
+      if (shouldBlockOverspending(account.type, overspendingProtection)) {
+        return Response.json(
+          { error: "Insufficient Funds. Deleting this transaction would result in a negative account balance." },
+          { status: 400 },
+        );
+      }
     }
 
     const { error: updateError } = await auth.supabase

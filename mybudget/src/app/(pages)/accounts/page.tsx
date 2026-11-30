@@ -5,20 +5,16 @@ import { Container } from "@/components/ui/Container";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Skeleton } from "@/components/ui/Skeleton";
+import {
+  ASSET_ACCOUNT_TYPES,
+  CREDIT_ACCOUNT_TYPES,
+  getAccountTypeLabel,
+  isCreditAccountType,
+} from "@/lib/account-balance";
 import { api } from "@/lib/api";
 import { formatCurrency, getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
-import type { Account } from "@/lib/database-types";
+import type { Account, AccountType } from "@/lib/database-types";
 import { useHideAmounts, usePrivacyConfig } from "@/lib/privacy-preferences";
-
-const accountTypes = [
-  "cash",
-  "bank",
-  "savings",
-  "credit_card",
-  "gcash",
-  "maya",
-  "other",
-] as const;
 
 export default function AccountsPage() {
   useHideAmounts();
@@ -32,7 +28,7 @@ export default function AccountsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Account | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState("");
-  const [type, setType] = useState<(typeof accountTypes)[number]>("bank");
+  const [type, setType] = useState<AccountType>("bank");
   const [balance, setBalance] = useState("");
   const [color, setColor] = useState("#D97706");
   const [fromAccountId, setFromAccountId] = useState("");
@@ -213,7 +209,8 @@ export default function AccountsPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft">
-                    {account.type.replace("_", " ")}
+                    {getAccountTypeLabel(account.type)}
+                    {isCreditAccountType(account.type) ? " · Credit" : ""}
                   </p>
                   <h2 className="mt-2 font-display text-xl font-bold">
                     {account.name}
@@ -253,7 +250,7 @@ export default function AccountsPage() {
 
       {dialog ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setDialog(null);
@@ -310,14 +307,23 @@ export default function AccountsPage() {
                   </span>
                   <select
                     value={type}
-                    onChange={(event) => setType(event.target.value as (typeof accountTypes)[number])}
+                    onChange={(event) => setType(event.target.value as AccountType)}
                     className="mt-2 w-full border border-ink/15 dark:border-white/15 bg-paper px-3 py-3 text-sm dark:bg-[#211b17]"
                   >
-                    {accountTypes.map((item) => (
-                      <option key={item} value={item}>
-                        {item.replace("_", " ")}
-                      </option>
-                    ))}
+                    <optgroup label="Asset Accounts">
+                      {ASSET_ACCOUNT_TYPES.map((item) => (
+                        <option key={item} value={item}>
+                          {getAccountTypeLabel(item)}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Credit Accounts">
+                      {CREDIT_ACCOUNT_TYPES.map((item) => (
+                        <option key={item} value={item}>
+                          {getAccountTypeLabel(item)}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </label>
                 <label className="block">
@@ -425,7 +431,7 @@ export default function AccountsPage() {
 
       {deleteTarget ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !deleting) setDeleteTarget(null);

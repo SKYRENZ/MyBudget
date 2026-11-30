@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { shouldBlockOverspending } from "@/lib/account-balance";
 
 type DeductSuccess = {
   ok: true;
@@ -34,7 +35,7 @@ export async function deductContributionFromAccount({
 }): Promise<DeductSuccess | DeductFailure> {
   const { data: account, error: accountError } = await supabase
     .from("accounts")
-    .select("id,name,balance")
+    .select("id,name,type,balance")
     .eq("id", accountId)
     .eq("user_id", userId)
     .single();
@@ -50,7 +51,18 @@ export async function deductContributionFromAccount({
 
   const nextBalance = originalBalance - amount;
   if (nextBalance < 0) {
-    return { ok: false, error: "Insufficient balance in selected account.", status: 400 };
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("overspending_protection")
+      .eq("id", userId)
+      .maybeSingle();
+    const overspendingProtection =
+      typeof profile?.overspending_protection === "boolean"
+        ? profile.overspending_protection
+        : true;
+    if (shouldBlockOverspending(account.type, overspendingProtection)) {
+      return { ok: false, error: "Insufficient balance in selected account.", status: 400 };
+    }
   }
 
   const { error: balanceError } = await supabase

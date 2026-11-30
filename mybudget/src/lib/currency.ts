@@ -87,6 +87,10 @@ function formatDecimalCurrencyAmount(amount: number) {
   return `${sign}${symbol}${formatDecimalAmount(displayAmount, 2)}`;
 }
 
+export function formatUnmaskedCurrency(amount: number) {
+  return formatDecimalCurrencyAmount(amount);
+}
+
 export function formatCurrency(amount: number, section?: PrivacySection) {
   if (isSectionHidden(section)) {
     return `${getCurrencySymbol()}${MASKED_AMOUNT}`;

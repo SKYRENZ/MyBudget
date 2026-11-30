@@ -21,7 +21,9 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { EditTransactionModal } from "@/components/transactions/EditTransactionModal";
 import { DeleteTransactionModal } from "@/components/transactions/DeleteTransactionModal";
 import { CreateRecurringModal } from "@/components/transactions/CreateRecurringModal";
+import { AccountBalancePreview } from "@/components/transactions/AccountBalancePreview";
 import { TransactionDetailCard } from "@/components/transactions/TransactionDetailCard";
+import { evaluateTransactionBalance } from "@/lib/account-balance";
 import { api } from "@/lib/api";
 import {
   type CategorySort,
@@ -37,6 +39,7 @@ import {
   subscribeDefaultPageSize,
   subscribeDefaultSort,
   subscribeExpenseLayout,
+  useOverspendingProtection,
 } from "@/lib/app-preferences";
 import { getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Account, Category, DashboardData, Transaction } from "@/lib/database-types";
@@ -88,6 +91,7 @@ export default function ExpensesPage() {
     getDefaultCategorySortSnapshot,
     getServerDefaultCategorySortSnapshot,
   );
+  const overspendingProtection = useOverspendingProtection();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -342,10 +346,33 @@ export default function ExpensesPage() {
     await Promise.all([loadMetadata(), fetchTransactionsPage(1, false)]);
   }
 
+  const selectedAccount = useMemo(
+    () => accounts.find((acc) => acc.id === accountId),
+    [accounts, accountId],
+  );
+  const storedExpenseAmount = useMemo(() => {
+    const parsed = Number(amount);
+    return Number.isFinite(parsed) && parsed > 0 ? toStoredUsd(parsed) : 0;
+  }, [amount]);
+  const expenseBalanceEvaluation = useMemo(() => {
+    if (!selectedAccount) return null;
+    return evaluateTransactionBalance({
+      account: selectedAccount,
+      transactionType: "expense",
+      amount: storedExpenseAmount,
+      overspendingProtection,
+    });
+  }, [selectedAccount, storedExpenseAmount, overspendingProtection]);
+  const isExpenseBlocked = Boolean(expenseBalanceEvaluation?.isBlocked);
+
   async function submitExpense() {
     const numericAmount = Number(amount);
     if (!description.trim() || !numericAmount || numericAmount <= 0) {
       setError("Enter a description and an amount greater than zero.");
+      return;
+    }
+    if (isExpenseBlocked) {
+      setError("Insufficient Funds. Please select another account or reduce the transaction amount.");
       return;
     }
 
@@ -663,7 +690,7 @@ export default function ExpensesPage() {
 
       {showExpenseForm ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setShowExpenseForm(false);
@@ -771,6 +798,13 @@ export default function ExpensesPage() {
                   ))}
                 </select>
               </label>
+
+              <AccountBalancePreview
+                account={selectedAccount}
+                transactionType="expense"
+                storedAmount={storedExpenseAmount}
+                overspendingProtection={overspendingProtection}
+              />
             </div>
 
             {error ? (
@@ -781,7 +815,7 @@ export default function ExpensesPage() {
 
             <div className="flex justify-end gap-2 border-t border-ink/15 px-5 py-4 dark:border-white/10 sm:px-6">
               <ActionButton onClick={() => setShowExpenseForm(false)}>Cancel</ActionButton>
-              <ActionButton primary onClick={submitExpense}>
+              <ActionButton primary disabled={saving || isExpenseBlocked} onClick={submitExpense}>
                 {saving ? "Saving…" : "Add expense"}
               </ActionButton>
             </div>
@@ -791,7 +825,7 @@ export default function ExpensesPage() {
 
       {showIncomeForm ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setShowIncomeForm(false);
@@ -876,6 +910,13 @@ export default function ExpensesPage() {
                   ))}
                 </select>
               </label>
+
+              <AccountBalancePreview
+                account={selectedAccount}
+                transactionType="income"
+                storedAmount={storedExpenseAmount}
+                overspendingProtection={overspendingProtection}
+              />
             </div>
             {error ? (
               <p className="mx-5 mb-4 border border-red-700/20 bg-red-50 px-3 py-2 text-sm text-red-800 sm:mx-6">
@@ -894,7 +935,7 @@ export default function ExpensesPage() {
 
       {showCategoryForm ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setShowCategoryForm(false);
@@ -989,7 +1030,7 @@ export default function ExpensesPage() {
 
       {showBudgetForm ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setShowBudgetForm(false);
@@ -1069,7 +1110,7 @@ export default function ExpensesPage() {
 
       {showImportForm ? (
         <div
-          className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
+          className="mobile-modal-backdrop fixed inset-0 z-70 flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-5"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setShowImportForm(false);

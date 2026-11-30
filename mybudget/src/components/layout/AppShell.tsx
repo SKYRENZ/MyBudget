@@ -15,7 +15,9 @@ import {
   updateDefaultPageSize,
   updateDefaultSort,
   updateExpenseLayout,
+  updateOverspendingProtection,
 } from "@/lib/app-preferences";
+import type { RecurringTransactionLog } from "@/lib/database-types";
 import { getCurrencySnapshot, getServerCurrencySnapshot, subscribeCurrencySettings } from "@/lib/currency";
 import {
   getAutoHideOnStartup,
@@ -46,6 +48,7 @@ const nav = [
 
 const THEME_EVENT = "mybudget-theme-change";
 let hasHydratedPrivacy = false;
+let hasProcessedRecurring = false;
 
 function subscribeToTheme(callback: () => void) {
   window.addEventListener(THEME_EVENT, callback);
@@ -82,6 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState<{ id: string; username: string } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [skippedRecurringLogs, setSkippedRecurringLogs] = useState<RecurringTransactionLog[]>([]);
 
   function openSettings() {
     setSettingsOpen(true);
@@ -193,6 +197,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                         : {}),
                     });
 
+                    if (typeof profile.overspending_protection === "boolean") {
+                      updateOverspendingProtection(profile.overspending_protection);
+                    }
+
                     if (autoHide) {
                       updateHideAmounts(true);
                     } else if (typeof profile.hide_amounts === "boolean") {
@@ -204,6 +212,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                   .catch(() => {
                     if (autoHide) updateHideAmounts(true);
                   });
+              }
+
+              if (!hasProcessedRecurring) {
+                hasProcessedRecurring = true;
+                api.recurringTransactions
+                  .process()
+                  .then(() => api.recurringTransactions.logs(true))
+                  .then((logs) => {
+                    if (cancelled) return;
+                    setSkippedRecurringLogs(logs.filter((log) => log.status === "skipped"));
+                  })
+                  .catch(() => {});
               }
             })
             .catch(() => {});
@@ -334,7 +354,44 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Container>
       </header>
 
-      <main className="pb-[calc(6rem+var(--keyboard-inset,0px))] lg:pb-[calc(2.5rem+var(--keyboard-inset,0px))]">{children}</main>
+      <main className="pb-[calc(6rem+var(--keyboard-inset,0px))] lg:pb-[calc(2.5rem+var(--keyboard-inset,0px))]">
+        {skippedRecurringLogs.length > 0 && (
+          <div className="border-b border-amber-500/30 bg-amber-50/90 px-4 py-3 dark:border-amber-500/20 dark:bg-amber-950/30">
+            <Container className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.16em] text-amber-800 dark:text-amber-300">
+                  Recurring Transaction Skipped
+                </p>
+                <ul className="mt-1 space-y-0.5 text-sm text-amber-900 dark:text-amber-100">
+                  {skippedRecurringLogs.map((log) => (
+                    <li key={log.id}>{log.message}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/recurring"
+                  className="border border-amber-700/30 px-3 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-amber-900 hover:bg-amber-100 dark:border-amber-400/30 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                >
+                  Review
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ids = skippedRecurringLogs.map((l) => l.id);
+                    setSkippedRecurringLogs([]);
+                    void api.recurringTransactions.acknowledgeLogs(ids).catch(() => {});
+                  }}
+                  className="border border-amber-700/30 bg-amber-800 px-3 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-white hover:bg-amber-900 dark:bg-amber-600 dark:hover:bg-amber-500"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </Container>
+          </div>
+        )}
+        {children}
+      </main>
 
       <nav className="mobile-bottom-nav fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 border border-ink/15 bg-paper/95 px-1 py-1 shadow-lg backdrop-blur lg:hidden dark:border-white/10 dark:bg-[#211b17]/95" aria-label="Mobile navigation">
         {nav.map(([label, href]) => (
