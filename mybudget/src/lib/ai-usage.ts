@@ -2,6 +2,20 @@ export type AiResetType = "weekly" | "monthly" | "custom";
 
 export type AiUsageStatus = "available" | "reset_soon" | "exhausted";
 
+export type AiTimelineRange = "7d" | "30d" | "90d" | "180d" | "all";
+
+export const AI_TIMELINE_RANGE_OPTIONS: ReadonlyArray<{
+  value: AiTimelineRange;
+  label: string;
+  days: number | null;
+}> = [
+  { value: "7d", label: "Next 7 Days", days: 7 },
+  { value: "30d", label: "Next 30 Days", days: 30 },
+  { value: "90d", label: "Next 90 Days", days: 90 },
+  { value: "180d", label: "Next 6 Months", days: 180 },
+  { value: "all", label: "All Upcoming", days: null },
+] as const;
+
 export type AiProviderPreset = {
   name: string;
   shortName: string;
@@ -143,6 +157,32 @@ export function formatAiDate(dateKey: string): string {
   return date.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export function formatShortAiDate(dateKey: string): string {
+  const parts = parseDateKeyParts(dateKey);
+  if (!parts) return dateKey;
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export function getMonthKeyFromDateKey(dateKey: string): string {
+  return dateKey.slice(0, 7);
+}
+
+export function formatMonthYearFromDateKey(dateKey: string): string {
+  const parts = parseDateKeyParts(dateKey);
+  if (!parts) return dateKey;
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, 1));
+  return date.toLocaleDateString("en-US", {
+    month: "long",
     year: "numeric",
     timeZone: "UTC",
   });

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { AiAccountDetailModal } from "@/components/tools/AiAccountDetailModal";
+import { AiUsageAgenda } from "@/components/tools/AiUsageAgenda";
 import { AiUsageCalendar } from "@/components/tools/AiUsageCalendar";
 import { AiUsageFormModal } from "@/components/tools/AiUsageFormModal";
 import { AiUsageTimeline } from "@/components/tools/AiUsageTimeline";
@@ -18,6 +19,7 @@ import {
   getDaysRemaining,
   getProviderAccentColor,
   getTodayDateKey,
+  type AiTimelineRange,
   type AiUsageStatus,
 } from "@/lib/ai-usage";
 import { api } from "@/lib/api";
@@ -45,6 +47,10 @@ export default function AiUsageTrackerPage() {
   const [selectedProvider, setSelectedProvider] = useState<string>("all");
   const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({});
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [scheduleRange, setScheduleRange] = useState<AiTimelineRange>("30d");
+  const [mobileScheduleTab, setMobileScheduleTab] = useState<"calendar" | "timeline" | "agenda">("agenda");
+  const [desktopRightTab, setDesktopRightTab] = useState<"timeline" | "agenda">("timeline");
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AiCreditAccount | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,6 +59,7 @@ export default function AiUsageTrackerPage() {
   async function loadAccounts() {
     const rows = await api.aiUsage.list();
     setAccounts(rows);
+    setRefreshTrigger((n) => n + 1);
   }
 
   useEffect(() => {
@@ -471,10 +478,116 @@ export default function AiUsageTrackerPage() {
             </section>
           )}
 
-          {/* Calendar & Timeline Views */}
-          <div className="mt-6 grid gap-5 lg:grid-cols-2">
-            <AiUsageCalendar accounts={accounts} todayKey={todayKey} />
-            <AiUsageTimeline accounts={accounts} todayKey={todayKey} />
+          {/* Schedule Views: Calendar, Timeline & Agenda */}
+          <div className="mt-6">
+            {/* Mobile Switcher: Calendar | Timeline | Agenda */}
+            <div className="mb-3 grid grid-cols-3 border border-ink/15 bg-paper lg:hidden dark:border-white/15 dark:bg-[#211b17]">
+              {(
+                [
+                  ["calendar", "Calendar"],
+                  ["timeline", "Timeline"],
+                  ["agenda", "Agenda"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMobileScheduleTab(value)}
+                  className={`py-2.5 text-[0.65rem] font-bold uppercase tracking-[0.12em] transition-colors ${
+                    mobileScheduleTab === value
+                      ? "bg-ember-deep text-white"
+                      : "text-ink-soft hover:text-ink dark:text-[#cfc2af]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="lg:hidden">
+              {mobileScheduleTab === "calendar" && (
+                <AiUsageCalendar
+                  accounts={filtered.map((f) => f.item)}
+                  todayKey={todayKey}
+                  onSelectAccount={(acc) => setSelectedAccountId(acc.id)}
+                />
+              )}
+              {mobileScheduleTab === "timeline" && (
+                <AiUsageTimeline
+                  todayKey={todayKey}
+                  selectedProvider={selectedProvider}
+                  range={scheduleRange}
+                  onRangeChange={setScheduleRange}
+                  refreshTrigger={refreshTrigger}
+                  onSelectAccount={(acc) => setSelectedAccountId(acc.id)}
+                />
+              )}
+              {mobileScheduleTab === "agenda" && (
+                <AiUsageAgenda
+                  todayKey={todayKey}
+                  selectedProvider={selectedProvider}
+                  range={scheduleRange}
+                  onRangeChange={setScheduleRange}
+                  refreshTrigger={refreshTrigger}
+                  onSelectAccount={(acc) => setSelectedAccountId(acc.id)}
+                />
+              )}
+            </div>
+
+            {/* Desktop Side-by-Side: Calendar + (Timeline | Agenda) */}
+            <div className="hidden gap-5 lg:grid lg:grid-cols-2">
+              <AiUsageCalendar
+                accounts={filtered.map((f) => f.item)}
+                todayKey={todayKey}
+                onSelectAccount={(acc) => setSelectedAccountId(acc.id)}
+              />
+
+              <div>
+                <div className="mb-3 flex justify-end">
+                  <div className="inline-flex border border-ink/15 bg-paper dark:border-white/15 dark:bg-[#211b17]">
+                    {(
+                      [
+                        ["timeline", "Timeline"],
+                        ["agenda", "Agenda"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setDesktopRightTab(value)}
+                        className={`px-3.5 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] transition-colors ${
+                          desktopRightTab === value
+                            ? "bg-ember-deep text-white"
+                            : "text-ink-soft hover:text-ink dark:text-[#cfc2af]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {desktopRightTab === "timeline" ? (
+                  <AiUsageTimeline
+                    todayKey={todayKey}
+                    selectedProvider={selectedProvider}
+                    range={scheduleRange}
+                    onRangeChange={setScheduleRange}
+                    refreshTrigger={refreshTrigger}
+                    onSelectAccount={(acc) => setSelectedAccountId(acc.id)}
+                  />
+                ) : (
+                  <AiUsageAgenda
+                    todayKey={todayKey}
+                    selectedProvider={selectedProvider}
+                    range={scheduleRange}
+                    onRangeChange={setScheduleRange}
+                    refreshTrigger={refreshTrigger}
+                    onSelectAccount={(acc) => setSelectedAccountId(acc.id)}
+                  />
+                )}
+              </div>
+            </div>
           </div>
         </>
       )}

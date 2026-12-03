@@ -14,11 +14,12 @@ import type { AiCreditAccount } from "@/lib/database-types";
 type AiUsageCalendarProps = {
   accounts: AiCreditAccount[];
   todayKey: string;
+  onSelectAccount?: (account: AiCreditAccount) => void;
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-export function AiUsageCalendar({ accounts, todayKey }: AiUsageCalendarProps) {
+export function AiUsageCalendar({ accounts, todayKey, onSelectAccount }: AiUsageCalendarProps) {
   const [todayYear, todayMonth] = todayKey
     ? todayKey.split("-").map(Number)
     : [2026, 12];
@@ -193,7 +194,7 @@ export function AiUsageCalendar({ accounts, todayKey }: AiUsageCalendarProps) {
                       />
                     ))}
                     {dayTrackers.length > 3 && (
-                      <span className="text-[0.5rem] font-bold leading-none text-ink-soft">
+                      <span className="ml-0.5 text-[0.55rem] font-bold leading-none tabular-nums text-ember-deep">
                         +{dayTrackers.length - 3}
                       </span>
                     )}
@@ -235,42 +236,45 @@ export function AiUsageCalendar({ accounts, todayKey }: AiUsageCalendarProps) {
               const daysRemaining = getDaysRemaining(item.predicted_reset_date, todayKey);
               const status = getAiUsageStatus(daysRemaining);
               return (
-                <li
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: getProviderAccentColor(item.provider_name) }}
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">
-                        <span className="tabular-nums text-ember-deep">{dayNum}</span>
-                        {" - "}
-                        {item.account_email}
-                      </p>
-                      <p className="text-[0.65rem] text-ink-soft dark:text-[#cfc2af]">
-                        {item.provider_name}
-                      </p>
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectAccount?.(item)}
+                    className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm transition-colors hover:bg-ink/5 dark:hover:bg-white/5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: getProviderAccentColor(item.provider_name) }}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">
+                          <span className="tabular-nums text-ember-deep">{dayNum}</span>
+                          {" - "}
+                          {item.account_email}
+                        </p>
+                        <p className="text-[0.65rem] text-ink-soft dark:text-[#cfc2af]">
+                          {item.provider_name}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-xs tabular-nums text-ink-soft dark:text-[#cfc2af]">
-                      {formatDaysRemaining(daysRemaining)}
-                    </span>
-                    <span
-                      className={`px-1.5 py-0.5 text-[0.55rem] font-bold uppercase tracking-[0.08em] ${
-                        status === "available"
-                          ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
-                          : status === "reset_soon"
-                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
-                            : "bg-ink/10 text-ink-soft dark:bg-white/10 dark:text-[#cfc2af]"
-                      }`}
-                    >
-                      {getAiUsageStatusLabel(status)}
-                    </span>
-                  </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-xs tabular-nums text-ink-soft dark:text-[#cfc2af]">
+                        {formatDaysRemaining(daysRemaining)}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[0.55rem] font-bold uppercase tracking-[0.08em] ${
+                          status === "available"
+                            ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
+                            : status === "reset_soon"
+                              ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                              : "bg-ink/10 text-ink-soft dark:bg-white/10 dark:text-[#cfc2af]"
+                        }`}
+                      >
+                        {getAiUsageStatusLabel(status)}
+                      </span>
+                    </div>
+                  </button>
                 </li>
               );
             })}

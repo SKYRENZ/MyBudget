@@ -1,19 +1,73 @@
-import { computePredictedResetDate, isValidDateKey } from "@/lib/ai-usage";
+import {
+  AI_TIMELINE_RANGE_OPTIONS,
+  addDaysToDateKey,
+  computePredictedResetDate,
+  getTodayDateKey,
+  isValidDateKey,
+} from "@/lib/ai-usage";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
 
-  const { data, error } = await auth.supabase
+  const url = new URL(request.url);
+  const paginated = url.searchParams.get("paginated") === "1";
+
+  if (!paginated) {
+    const { data, error } = await auth.supabase
+      .from("ai_credit_accounts")
+      .select("*")
+      .eq("user_id", auth.user.id)
+      .order("predicted_reset_date", { ascending: true })
+      .order("created_at", { ascending: false });
+
+    if (error) return jsonError(error, 500);
+    return Response.json(data ?? []);
+  }
+
+  const page = Math.max(1, Number(url.searchParams.get("page") || 1) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number(url.searchParams.get("pageSize") || 10) || 10));
+  const provider = (url.searchParams.get("provider") || "all").trim();
+  const range = (url.searchParams.get("range") || "30d").trim();
+  const rawToday = (url.searchParams.get("today") || "").trim();
+  const todayKey = isValidDateKey(rawToday) ? rawToday : getTodayDateKey();
+
+  let query = auth.supabase
     .from("ai_credit_accounts")
-    .select("*")
-    .eq("user_id", auth.user.id)
+    .select("*", { count: "exact" })
+    .eq("user_id", auth.user.id);
+
+  if (provider && provider.toLowerCase() !== "all") {
+    query = query.ilike("provider_name", provider);
+  }
+
+  const rangeOption = AI_TIMELINE_RANGE_OPTIONS.find((opt) => opt.value === range);
+  if (rangeOption && rangeOption.days !== null) {
+    const endDateKey = addDaysToDateKey(todayKey, rangeOption.days);
+    query = query.lte("predicted_reset_date", endDateKey);
+  }
+
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  const { data, error, count } = await query
     .order("predicted_reset_date", { ascending: true })
-    .order("created_at", { ascending: false });
+    .order("account_email", { ascending: true })
+    .range(from, to);
 
   if (error) return jsonError(error, 500);
-  return Response.json(data ?? []);
+
+  const total = count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  return Response.json({
+    items: data ?? [],
+    total,
+    page,
+    pageSize,
+    totalPages,
+  });
 }
 
 export async function POST(request: Request) {
