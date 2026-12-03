@@ -9,6 +9,11 @@ import { NotificationCenter } from "@/components/notifications/NotificationCente
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import { QuickAddTransactionModal } from "@/components/transactions/QuickAddTransactionModal";
 import { evaluateAndRefreshNotifications, notifyEvent, toast } from "@/lib/notifications";
+import {
+  resetAccessControl,
+  updateAccessControl,
+  useAccessControl,
+} from "@/lib/access-control";
 import { Container } from "@/components/ui/Container";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { api, clearLegacyAuthStorage } from "@/lib/api";
@@ -81,6 +86,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const dark = useSyncExternalStore(subscribeToTheme, getThemeSnapshot, getServerThemeSnapshot);
   const hideAmounts = useHideAmounts();
+  const access = useAccessControl();
+  const showToolsMenu = access.canAccessDeveloperTools || access.canAccessAiTracker;
   useSyncExternalStore(subscribeCurrencySettings, getCurrencySnapshot, getServerCurrencySnapshot);
   useSyncExternalStore(
     subscribeTransactionDisplayMode,
@@ -126,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       await api.auth.logout();
       clearLegacyAuthStorage();
+      resetAccessControl();
       setSessionUser(null);
       setSettingsOpen(false);
       router.replace("/auth");
@@ -210,6 +218,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   .get()
                   .then((profile) => {
                     if (cancelled) return;
+                    updateAccessControl({
+                      role: profile.role ?? "user",
+                      ai_tracker_enabled: Boolean(profile.ai_tracker_enabled),
+                      developer_tools_enabled: Boolean(profile.developer_tools_enabled),
+                      beta_features_enabled: Boolean(profile.beta_features_enabled),
+                      hydrated: true,
+                    });
                     updatePrivacyConfig({
                       ...(typeof profile.hide_dashboard === "boolean"
                         ? { hide_dashboard: profile.hide_dashboard }
@@ -244,6 +259,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     }
                   })
                   .catch(() => {
+                    updateAccessControl({ hydrated: true });
                     if (autoHide) updateHideAmounts(true);
                   });
               }
@@ -337,49 +353,57 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
-            <div className="relative" ref={toolsMenuRef}>
-              <button
-                type="button"
-                onClick={() => setToolsOpen((prev) => !prev)}
-                aria-expanded={toolsOpen}
-                aria-haspopup="menu"
-                className={`flex items-center gap-1 px-3 py-2 text-[0.67rem] font-bold uppercase tracking-[0.14em] transition-colors ${
-                  pathname.startsWith("/tools")
-                    ? "border-b-2 border-ember-deep text-ink dark:text-white"
-                    : "text-ink-soft hover:text-ink dark:text-[#cfc2af] dark:hover:text-white"
-                }`}
-              >
-                Tools
-                <span className="text-[0.55rem]" aria-hidden="true">
-                  {toolsOpen ? "▴" : "▾"}
-                </span>
-              </button>
-              {toolsOpen && (
-                <div
-                  role="menu"
-                  className="absolute left-0 top-full z-50 mt-2 w-60 border border-ink/15 bg-paper p-2 shadow-lg dark:border-white/15 dark:bg-[#211b17]"
+            {showToolsMenu && (
+              <div className="relative" ref={toolsMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setToolsOpen((prev) => !prev)}
+                  aria-expanded={toolsOpen}
+                  aria-haspopup="menu"
+                  className={`flex items-center gap-1 px-3 py-2 text-[0.67rem] font-bold uppercase tracking-[0.14em] transition-colors ${
+                    pathname.startsWith("/tools")
+                      ? "border-b-2 border-ember-deep text-ink dark:text-white"
+                      : "text-ink-soft hover:text-ink dark:text-[#cfc2af] dark:hover:text-white"
+                  }`}
                 >
-                  <p className="px-2.5 py-1 text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
-                    Developer Tools
-                  </p>
-                  <Link
-                    href="/tools/ai-usage"
-                    role="menuitem"
-                    onClick={() => setToolsOpen(false)}
-                    className={`mt-1 block px-2.5 py-2 text-xs font-semibold transition-colors ${
-                      pathname === "/tools/ai-usage"
-                        ? "bg-ember-deep/10 text-ember-deep"
-                        : "text-ink hover:bg-ink/5 dark:text-[#f7eddd] dark:hover:bg-white/5"
-                    }`}
+                  Tools
+                  <span className="text-[0.55rem]" aria-hidden="true">
+                    {toolsOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+                {toolsOpen && (
+                  <div
+                    role="menu"
+                    className="absolute left-0 top-full z-50 mt-2 w-60 border border-ink/15 bg-paper p-2 shadow-lg dark:border-white/15 dark:bg-[#211b17]"
                   >
-                    <span className="block font-bold">AI Usage Tracker</span>
-                    <span className="mt-0.5 block text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
-                      Track free-tier AI credit resets
-                    </span>
-                  </Link>
-                </div>
-              )}
-            </div>
+                    <p className="px-2.5 py-1 text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
+                      Developer Tools
+                    </p>
+                    {access.canAccessAiTracker ? (
+                      <Link
+                        href="/tools/ai-usage"
+                        role="menuitem"
+                        onClick={() => setToolsOpen(false)}
+                        className={`mt-1 block px-2.5 py-2 text-xs font-semibold transition-colors ${
+                          pathname === "/tools/ai-usage"
+                            ? "bg-ember-deep/10 text-ember-deep"
+                            : "text-ink hover:bg-ink/5 dark:text-[#f7eddd] dark:hover:bg-white/5"
+                        }`}
+                      >
+                        <span className="block font-bold">AI Usage Tracker</span>
+                        <span className="mt-0.5 block text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
+                          Track free-tier AI credit resets
+                        </span>
+                      </Link>
+                    ) : (
+                      <p className="mt-1 px-2.5 py-2 text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
+                        No tools enabled. Enable modules in Account Settings.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -505,7 +529,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <nav className="mobile-bottom-nav fixed inset-x-3 bottom-3 z-50 grid grid-cols-6 border border-ink/15 bg-paper/95 px-1 py-1 shadow-lg backdrop-blur lg:hidden dark:border-white/10 dark:bg-[#211b17]/95" aria-label="Mobile navigation">
+      <nav
+        className={`mobile-bottom-nav fixed inset-x-3 bottom-3 z-50 grid ${
+          showToolsMenu ? "grid-cols-6" : "grid-cols-5"
+        } border border-ink/15 bg-paper/95 px-1 py-1 shadow-lg backdrop-blur lg:hidden dark:border-white/10 dark:bg-[#211b17]/95`}
+        aria-label="Mobile navigation"
+      >
         {nav.map(([label, href]) => (
           <Link
             key={href}
@@ -516,38 +545,46 @@ export function AppShell({ children }: { children: ReactNode }) {
             {label}
           </Link>
         ))}
-        <div className="relative flex min-w-0 justify-center" ref={mobileToolsRef}>
-          <button
-            type="button"
-            onClick={() => setMobileToolsOpen((prev) => !prev)}
-            aria-expanded={mobileToolsOpen}
-            className={`flex w-full min-w-0 flex-col items-center gap-1 py-2 text-[0.5rem] font-bold uppercase tracking-[0.08em] ${pathname.startsWith("/tools") ? "text-ember-deep" : "text-ink-soft dark:text-[#cfc2af]"}`}
-          >
-            <span className="text-base">⌘</span>
-            Tools
-          </button>
-          {mobileToolsOpen && (
-            <div className="absolute bottom-full right-0 z-50 mb-2 w-56 border border-ink/15 bg-paper p-2 shadow-xl dark:border-white/15 dark:bg-[#211b17]">
-              <p className="px-2.5 py-1 text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
-                Developer Tools
-              </p>
-              <Link
-                href="/tools/ai-usage"
-                onClick={() => setMobileToolsOpen(false)}
-                className={`mt-1 block px-2.5 py-2 text-xs font-semibold ${
-                  pathname === "/tools/ai-usage"
-                    ? "bg-ember-deep/10 text-ember-deep"
-                    : "text-ink hover:bg-ink/5 dark:text-[#f7eddd] dark:hover:bg-white/5"
-                }`}
-              >
-                <span className="block font-bold">AI Usage Tracker</span>
-                <span className="mt-0.5 block text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
-                  Credit reset predictions
-                </span>
-              </Link>
-            </div>
-          )}
-        </div>
+        {showToolsMenu && (
+          <div className="relative flex min-w-0 justify-center" ref={mobileToolsRef}>
+            <button
+              type="button"
+              onClick={() => setMobileToolsOpen((prev) => !prev)}
+              aria-expanded={mobileToolsOpen}
+              className={`flex w-full min-w-0 flex-col items-center gap-1 py-2 text-[0.5rem] font-bold uppercase tracking-[0.08em] ${pathname.startsWith("/tools") ? "text-ember-deep" : "text-ink-soft dark:text-[#cfc2af]"}`}
+            >
+              <span className="text-base">⌘</span>
+              Tools
+            </button>
+            {mobileToolsOpen && (
+              <div className="absolute bottom-full right-0 z-50 mb-2 w-56 border border-ink/15 bg-paper p-2 shadow-xl dark:border-white/15 dark:bg-[#211b17]">
+                <p className="px-2.5 py-1 text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
+                  Developer Tools
+                </p>
+                {access.canAccessAiTracker ? (
+                  <Link
+                    href="/tools/ai-usage"
+                    onClick={() => setMobileToolsOpen(false)}
+                    className={`mt-1 block px-2.5 py-2 text-xs font-semibold ${
+                      pathname === "/tools/ai-usage"
+                        ? "bg-ember-deep/10 text-ember-deep"
+                        : "text-ink hover:bg-ink/5 dark:text-[#f7eddd] dark:hover:bg-white/5"
+                    }`}
+                  >
+                    <span className="block font-bold">AI Usage Tracker</span>
+                    <span className="mt-0.5 block text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
+                      Credit reset predictions
+                    </span>
+                  </Link>
+                ) : (
+                  <p className="mt-1 px-2.5 py-2 text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
+                    No tools enabled.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
 
       <button

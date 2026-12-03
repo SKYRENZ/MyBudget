@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
 import { validatePasswordStrength, validateUsername } from "@/lib/account-validation";
+import { updateAccessControl, useAccessControl } from "@/lib/access-control";
 import { notifyEvent, toast } from "@/lib/notifications";
 
 type AccountSettingsProps = {
@@ -15,6 +16,7 @@ type AccountSettingsProps = {
 
 export function AccountSettings({ sessionUser, loggingOut, onLogout }: AccountSettingsProps) {
   const router = useRouter();
+  const access = useAccessControl();
 
   // Profile / Account fields
   const [username, setUsername] = useState(sessionUser?.username ?? "");
@@ -43,6 +45,13 @@ export function AccountSettings({ sessionUser, loggingOut, onLogout }: AccountSe
         if (cancelled) return;
         setUsername(profile.username ?? sessionUser?.username ?? "");
         setFullName(profile.full_name ?? "");
+        updateAccessControl({
+          role: profile.role ?? "user",
+          ai_tracker_enabled: Boolean(profile.ai_tracker_enabled),
+          developer_tools_enabled: Boolean(profile.developer_tools_enabled),
+          beta_features_enabled: Boolean(profile.beta_features_enabled),
+          hydrated: true,
+        });
         setLoadingProfile(false);
       })
       .catch(() => {
@@ -159,10 +168,15 @@ export function AccountSettings({ sessionUser, loggingOut, onLogout }: AccountSe
             <div className="grid size-11 shrink-0 place-items-center border border-ink/15 bg-ink text-base font-bold text-paper dark:border-white/10">
               {displayInitial}
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold dark:text-[#f7eddd]">
-                {fullName.trim() || username || sessionUser?.username || "Active session"}
-              </p>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <p className="truncate text-sm font-semibold dark:text-[#f7eddd]">
+                  {fullName.trim() || username || sessionUser?.username || "Active session"}
+                </p>
+                <span className="border border-ink/15 px-1.5 py-0.5 text-[0.55rem] font-bold uppercase tracking-[0.12em] text-ember-deep dark:border-white/15">
+                  {access.isAdmin ? "Admin" : "User"}
+                </span>
+              </div>
               <p className="mt-0.5 truncate text-xs text-ink-soft dark:text-[#cfc2af]">
                 @{username || sessionUser?.username || "user"}
               </p>
@@ -345,6 +359,83 @@ export function AccountSettings({ sessionUser, loggingOut, onLogout }: AccountSe
           </div>
         </form>
       </section>
+
+      {access.isAdmin && (
+        <>
+          <hr className="border-ink/15 dark:border-white/10" />
+
+          {/* Developer Features (Admin Only) */}
+          <section>
+            <p className="text-[0.58rem] font-bold uppercase tracking-[0.18em] text-ember-deep">
+              Admin Controls
+            </p>
+            <h3 className="mt-0.5 font-display text-lg font-bold">Developer Features</h3>
+            <p className="mt-1 text-xs text-ink-soft dark:text-[#cfc2af]">
+              Enable or hide optional developer modules from navigation and dashboard.
+            </p>
+
+            <div className="mt-3 divide-y divide-ink/10 border border-ink/15 dark:divide-white/10 dark:border-white/10">
+              {(
+                [
+                  {
+                    key: "ai_tracker_enabled",
+                    label: "AI Credit Tracker",
+                    description: "Track free-tier AI credit reset schedules and accounts.",
+                    checked: access.aiTrackerEnabled,
+                  },
+                  {
+                    key: "developer_tools_enabled",
+                    label: "Developer Tools",
+                    description: "Show the Tools menu in primary navigation.",
+                    checked: access.developerToolsEnabled,
+                  },
+                  {
+                    key: "beta_features_enabled",
+                    label: "Beta Features",
+                    description: "Opt in to experimental administrative utilities.",
+                    checked: access.betaFeaturesEnabled,
+                  },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.key}
+                  className="flex cursor-pointer items-start justify-between gap-4 px-4 py-3 text-sm"
+                >
+                  <span>
+                    <strong className="block font-semibold dark:text-[#f7eddd]">
+                      {item.label}
+                    </strong>
+                    <span className="mt-0.5 block text-xs text-ink-soft dark:text-[#cfc2af]">
+                      {item.description}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={item.checked}
+                    onChange={(e) => {
+                      const nextVal = e.target.checked;
+                      updateAccessControl({ [item.key]: nextVal });
+                      void api.profile
+                        .update({ [item.key]: nextVal })
+                        .then(() => {
+                          toast.success("Preferences Saved", `${item.label} ${nextVal ? "enabled" : "disabled"}.`);
+                        })
+                        .catch((err) => {
+                          updateAccessControl({ [item.key]: !nextVal });
+                          toast.error(
+                            "Unable to Save Changes",
+                            err instanceof Error ? err.message : "Could not update feature toggle.",
+                          );
+                        });
+                    }}
+                    className="mt-1 size-4 accent-ember-deep"
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
 
       <hr className="border-ink/15 dark:border-white/10" />
 

@@ -15,7 +15,14 @@ const PRIVACY_CONFIG_KEYS = [
   "hide_reports",
 ] as const;
 
+const DEVELOPER_TOGGLE_KEYS = [
+  "ai_tracker_enabled",
+  "developer_tools_enabled",
+  "beta_features_enabled",
+] as const;
+
 type PrivacyConfigKey = (typeof PRIVACY_CONFIG_KEYS)[number];
+type DeveloperToggleKey = (typeof DEVELOPER_TOGGLE_KEYS)[number];
 
 export async function GET(request: Request) {
   const auth = await getRequestUser(request);
@@ -50,14 +57,36 @@ export async function GET(request: Request) {
     }
   }
 
+  const metaRole =
+    auth.user.app_metadata?.role === "admin" || auth.user.user_metadata?.role === "admin"
+      ? "admin"
+      : "user";
+  const role = data.role === "admin" ? "admin" : data.role === "user" ? "user" : metaRole;
+  const metaDev = (auth.user.user_metadata?.developer_features ?? {}) as Record<string, unknown>;
+
+  const devFlags: Record<DeveloperToggleKey, boolean> = {
+    ai_tracker_enabled: false,
+    developer_tools_enabled: false,
+    beta_features_enabled: false,
+  };
+  for (const key of DEVELOPER_TOGGLE_KEYS) {
+    if (typeof data[key] === "boolean") {
+      devFlags[key] = data[key];
+    } else if (typeof metaDev[key] === "boolean") {
+      devFlags[key] = metaDev[key] as boolean;
+    }
+  }
+
   return Response.json({
     ...data,
+    role,
     hide_amounts: typeof data.hide_amounts === "boolean" ? data.hide_amounts : metaHide,
     overspending_protection:
       typeof data.overspending_protection === "boolean"
         ? data.overspending_protection
         : metaOverspending,
     ...sectionFlags,
+    ...devFlags,
   });
 }
 
@@ -83,6 +112,30 @@ export async function PUT(request: Request) {
   for (const key of PRIVACY_CONFIG_KEYS) {
     if (typeof body[key] === "boolean") {
       updates[key] = body[key];
+    }
+  }
+
+  const wantsDevToggle = DEVELOPER_TOGGLE_KEYS.some((key) => typeof body[key] === "boolean");
+  if (wantsDevToggle) {
+    const { data: currentProfile } = await auth.supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", auth.user.id)
+      .maybeSingle();
+    const isAdmin =
+      currentProfile?.role === "admin" ||
+      auth.user.app_metadata?.role === "admin" ||
+      auth.user.user_metadata?.role === "admin";
+    if (!isAdmin) {
+      return Response.json(
+        { error: "Forbidden: only administrators can configure developer features." },
+        { status: 403 },
+      );
+    }
+    for (const key of DEVELOPER_TOGGLE_KEYS) {
+      if (typeof body[key] === "boolean") {
+        updates[key] = body[key];
+      }
     }
   }
 
@@ -118,9 +171,21 @@ export async function PUT(request: Request) {
       }
     }
 
+    const existingMetaDev = (auth.user.user_metadata?.developer_features ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const nextMetaDev = { ...existingMetaDev };
+    for (const key of DEVELOPER_TOGGLE_KEYS) {
+      if (typeof updates[key] === "boolean") {
+        nextMetaDev[key] = updates[key];
+      }
+    }
+
     const nextUserMetadata: Record<string, unknown> = {
       ...(auth.user.user_metadata ?? {}),
       privacy_config: nextMetaConfig,
+      developer_features: nextMetaDev,
     };
     if (typeof updates.hide_amounts === "boolean") {
       nextUserMetadata.hide_amounts = updates.hide_amounts;

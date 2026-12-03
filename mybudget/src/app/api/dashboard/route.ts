@@ -1,8 +1,10 @@
+import { getUserAccessContext } from "@/lib/rbac-server";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
+  const access = await getUserAccessContext(auth.supabase, auth.user);
 
   const url = new URL(request.url);
   const month = url.searchParams.get("month");
@@ -36,11 +38,13 @@ export async function GET(request: Request) {
     month && year
       ? auth.supabase.from("budgets").select("*, categories(name,icon,color)").eq("user_id", auth.user.id).eq("month", Number(month)).eq("year", Number(year))
       : auth.supabase.from("budgets").select("*, categories(name,icon,color)").eq("user_id", auth.user.id),
-    auth.supabase
-      .from("ai_credit_accounts")
-      .select("*")
-      .eq("user_id", auth.user.id)
-      .order("predicted_reset_date", { ascending: true }),
+    access.canAccessAiTracker
+      ? auth.supabase
+          .from("ai_credit_accounts")
+          .select("*")
+          .eq("user_id", auth.user.id)
+          .order("predicted_reset_date", { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
     auth.supabase
       .from("debts")
       .select("*")

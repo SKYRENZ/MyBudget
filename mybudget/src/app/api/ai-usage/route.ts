@@ -5,11 +5,20 @@ import {
   getTodayDateKey,
   isValidDateKey,
 } from "@/lib/ai-usage";
+import { getUserAccessContext } from "@/lib/rbac-server";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
+
+  const access = await getUserAccessContext(auth.supabase, auth.user);
+  if (!access.canAccessAiTracker) {
+    return Response.json(
+      { error: "Access denied. AI Credit Tracker is restricted to administrators." },
+      { status: 403 },
+    );
+  }
 
   const url = new URL(request.url);
   const paginated = url.searchParams.get("paginated") === "1";
@@ -73,6 +82,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
+
+  const access = await getUserAccessContext(auth.supabase, auth.user);
+  if (!access.canAccessAiTracker) {
+    return Response.json(
+      { error: "Access denied. AI Credit Tracker is restricted to administrators." },
+      { status: 403 },
+    );
+  }
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return Response.json({ error: "Invalid request payload" }, { status: 400 });
