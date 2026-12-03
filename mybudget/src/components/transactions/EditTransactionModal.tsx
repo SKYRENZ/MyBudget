@@ -8,6 +8,7 @@ import { useOverspendingProtection } from "@/lib/app-preferences";
 import { getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Account, Category, Transaction } from "@/lib/database-types";
 import { isTransactionEditable } from "@/components/transactions/TransactionActionsMenu";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 type Props = {
   transaction: Transaction;
@@ -80,7 +81,9 @@ export function EditTransactionModal({ transaction, categories, accounts, onClos
   async function handleSave() {
     if (!editable) return;
     if (isEditBlocked) {
-      setError("Insufficient Funds. Please select another account or reduce the transaction amount.");
+      const msg = "Insufficient Funds. Please select another account or reduce the transaction amount.";
+      setError(msg);
+      toast.error("Insufficient Funds", "Select another account or reduce the amount.");
       return;
     }
     const numericAmount = Number(amount);
@@ -99,10 +102,19 @@ export function EditTransactionModal({ transaction, categories, accounts, onClos
         transaction_date: transactionDate || currentLocalDate(),
         notes: notes.trim() || null,
       });
+      void notifyEvent({
+        title: "Transaction Updated",
+        message: description.trim() || "Transaction details saved.",
+        type: "success",
+        related_entity_type: "transaction",
+        related_entity_id: transaction.id,
+      });
       onSaved();
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save transaction.");
+      const msg = reason instanceof Error ? reason.message : "Could not save transaction.";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }

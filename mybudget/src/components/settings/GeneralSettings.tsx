@@ -12,6 +12,7 @@ import {
   updateDateFormat,
   type DateFormat,
 } from "@/lib/app-preferences";
+import { toast } from "@/lib/notifications";
 
 export function GeneralSettings() {
   const [currencyCode, setCurrencyCode] = useState<CurrencyCode>(
@@ -30,7 +31,14 @@ export function GeneralSettings() {
       usdToPhp: Number.isFinite(rate) && rate > 0 ? rate : 56,
     });
     updateDateFormat(dateFormat);
-    void api.preferences.update({ dateFormat }).catch(() => {});
+    void api.preferences
+      .update({ dateFormat })
+      .then(() => {
+        toast.success("Preferences Saved", "Currency and date format updated.");
+      })
+      .catch(() => {
+        toast.error("Unable to Save Changes", "Could not sync preferences.");
+      });
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
   }

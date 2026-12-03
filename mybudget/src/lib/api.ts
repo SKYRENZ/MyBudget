@@ -282,6 +282,76 @@ export const api = {
       return authorizedFetch(`/api/budgets${params.size ? `?${params}` : ""}`);
     },
   },
+  aiUsage: {
+    list: () =>
+      authorizedFetch("/api/ai-usage") as Promise<
+        import("@/lib/database-types").AiCreditAccount[]
+      >,
+    create: (body: {
+      provider_name: string;
+      account_email: string;
+      exhausted_date: string;
+      reset_cycle_days: number;
+      notes?: string | null;
+    }) =>
+      authorizedFetch("/api/ai-usage", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }) as Promise<import("@/lib/database-types").AiCreditAccount>,
+    update: (
+      id: string,
+      body: Partial<{
+        provider_name: string;
+        account_email: string;
+        exhausted_date: string;
+        reset_cycle_days: number;
+        notes: string | null;
+      }>,
+    ) =>
+      authorizedFetch(`/api/ai-usage/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }) as Promise<import("@/lib/database-types").AiCreditAccount>,
+    delete: (id: string) =>
+      authorizedFetch(`/api/ai-usage/${id}`, { method: "DELETE" }) as Promise<{ ok: boolean }>,
+  },
+  notifications: {
+    list: () =>
+      authorizedFetch("/api/notifications") as Promise<{
+        notifications: import("@/lib/database-types").AppNotification[];
+        unreadCount: number;
+        tableMissing?: boolean;
+      }>,
+    create: (body: {
+      title: string;
+      message: string;
+      type?: import("@/lib/database-types").NotificationType;
+      related_entity_type?: string | null;
+      related_entity_id?: string | null;
+      event_key?: string | null;
+    }) =>
+      authorizedFetch("/api/notifications", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    markRead: (ids?: string[]) =>
+      authorizedFetch("/api/notifications", {
+        method: "PATCH",
+        body: JSON.stringify(ids ? { ids } : { all: true }),
+      }) as Promise<{ ok: boolean }>,
+    clear: (opts?: { id?: string; readOnly?: boolean }) => {
+      const params = new URLSearchParams();
+      if (opts?.id) params.set("id", opts.id);
+      if (opts?.readOnly) params.set("readOnly", "1");
+      return authorizedFetch(`/api/notifications${params.size ? `?${params}` : ""}`, {
+        method: "DELETE",
+      }) as Promise<{ ok: boolean }>;
+    },
+    evaluate: () =>
+      authorizedFetch("/api/notifications/evaluate", { method: "POST" }) as Promise<{
+        created: number;
+      }>,
+  },
   backup: {
     download: async (localSettings?: Record<string, unknown>) => {
       const response = await fetch("/api/backup", {

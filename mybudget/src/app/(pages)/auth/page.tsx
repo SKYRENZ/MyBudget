@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { api, clearLegacyAuthStorage } from "@/lib/api";
 import { AccentBars } from "@/components/landing/AccentBars";
+import { toast } from "@/lib/notifications";
 
 function AuthForm() {
   const router = useRouter();
@@ -89,7 +90,9 @@ function AuthForm() {
         setMode("login");
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Authentication failed.");
+      const msg = reason instanceof Error ? reason.message : "Authentication failed.";
+      setError(msg);
+      toast.error("Authentication Failed", msg);
     } finally {
       setBusy(false);
     }

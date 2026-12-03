@@ -124,9 +124,38 @@ export type FinancialGoal = {
   created_at: string;
 };
 
+export type AiCreditAccount = {
+  id: string;
+  user_id: string;
+  provider_name: string;
+  account_email: string;
+  exhausted_date: string;
+  reset_cycle_days: number;
+  predicted_reset_date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type NotificationType = "success" | "info" | "warning" | "error";
+
+export type AppNotification = {
+  id: string;
+  user_id: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  is_read: boolean;
+  related_entity_type: string | null;
+  related_entity_id: string | null;
+  event_key?: string | null;
+  created_at: string;
+};
+
 export type DashboardData = {
   transactions: Transaction[];
   accounts: Account[];
   categories: Category[];
   savingsGoals: SavingsGoal[];
+  aiCreditAccounts?: AiCreditAccount[];
 };

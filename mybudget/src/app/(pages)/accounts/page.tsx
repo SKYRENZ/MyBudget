@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { formatCurrency, getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Account, AccountType } from "@/lib/database-types";
 import { useHideAmounts, usePrivacyConfig } from "@/lib/privacy-preferences";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 export default function AccountsPage() {
   useHideAmounts();
@@ -91,12 +92,31 @@ export default function AccountsPage() {
             balance: toStoredUsd(Number(balance) || 0),
             color,
           };
-      if (editing) await api.accounts.update(editing.id, body);
-      else await api.accounts.create(body);
+      if (editing) {
+        await api.accounts.update(editing.id, body);
+        void notifyEvent({
+          title: "Account Updated",
+          message: `"${name.trim()}" updated.`,
+          type: "success",
+          related_entity_type: "account",
+          related_entity_id: editing.id,
+        });
+      } else {
+        const created = await api.accounts.create(body);
+        void notifyEvent({
+          title: "Account Created",
+          message: `"${name.trim()}" added to your accounts.`,
+          type: "success",
+          related_entity_type: "account",
+          related_entity_id: created?.id ?? null,
+        });
+      }
       setDialog(null);
       await loadAccounts();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save account");
+      const msg = reason instanceof Error ? reason.message : "Could not save account";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }
@@ -108,10 +128,19 @@ export default function AccountsPage() {
     setError("");
     try {
       await api.accounts.delete(deleteTarget.id);
+      void notifyEvent({
+        title: "Account Deleted",
+        message: `"${deleteTarget.name}" removed.`,
+        type: "info",
+        related_entity_type: "account",
+        related_entity_id: deleteTarget.id,
+      });
       setDeleteTarget(null);
       await loadAccounts();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete account");
+      const msg = reason instanceof Error ? reason.message : "Could not delete account";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
@@ -134,13 +163,26 @@ export default function AccountsPage() {
         transfer_date: new Date().toISOString().slice(0, 10),
         notes: null,
       });
+      const fromName = accounts.find((a) => a.id === fromAccountId)?.name ?? "Source";
+      const toName = accounts.find((a) => a.id === toAccountId)?.name ?? "Destination";
+      void notifyEvent({
+        title: "Transfer Completed",
+        message: `Moved funds from ${fromName} to ${toName}.`,
+        type: "success",
+        related_entity_type: "account",
+      });
       setDialog(null);
       setAmount("");
       setFromAccountId("");
       setToAccountId("");
       await loadAccounts();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not transfer funds");
+      const msg = reason instanceof Error ? reason.message : "Could not transfer funds";
+      setError(msg);
+      toast.error(
+        msg.toLowerCase().includes("insufficient") ? "Insufficient Funds" : "Unable to Save Changes",
+        msg,
+      );
     } finally {
       setSaving(false);
     }

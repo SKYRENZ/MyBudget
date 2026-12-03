@@ -22,6 +22,13 @@ import { toLocalDateKey } from "@/components/reports/chart-utils";
 import { Container } from "@/components/ui/Container";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCurrency } from "@/lib/currency";
+import {
+  getAiUsageStatus,
+  getDaysRemaining,
+  getProviderAccentColor,
+  getTodayDateKey,
+} from "@/lib/ai-usage";
+import type { AiCreditAccount } from "@/lib/database-types";
 import { useHideAmounts, usePrivacyConfig } from "@/lib/privacy-preferences";
 
 function getTimeGreeting(date: Date): string {
@@ -56,6 +63,7 @@ type DashboardData = {
     monthly_contribution: number;
   }>;
   budgets: Array<{ id: string; limit_amount: number; categories: { name: string } | null }>;
+  aiCreditAccounts?: AiCreditAccount[];
 };
 
 export function DashboardPage() {
@@ -494,6 +502,89 @@ export function DashboardPage() {
               )}
             </section>
           </div>
+
+          <section className="mt-5 border border-ink/15 bg-paper p-5 dark:border-white/10 dark:bg-[#211b17]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
+                  Developer Tools
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold">AI Credits</h2>
+              </div>
+              <Link
+                href="/tools/ai-usage"
+                className="text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ember-deep transition-colors hover:underline"
+              >
+                View Details →
+              </Link>
+            </div>
+            {(data.aiCreditAccounts ?? []).length === 0 ? (
+              <p className="mt-4 text-sm text-ink-soft dark:text-[#cfc2af]">
+                No AI credit accounts yet.{" "}
+                <Link href="/tools/ai-usage" className="font-semibold text-ember-deep hover:underline">
+                  Add your first AI account →
+                </Link>
+              </p>
+            ) : (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {(() => {
+                  const todayKey = now ? toLocalDateKey(now) : getTodayDateKey();
+                  const grouped = new Map<
+                    string,
+                    { count: number; available: number; nextDays: number | null }
+                  >();
+                  for (const account of data.aiCreditAccounts ?? []) {
+                    const days = getDaysRemaining(account.predicted_reset_date, todayKey);
+                    const status = getAiUsageStatus(days);
+                    const prev = grouped.get(account.provider_name) ?? {
+                      count: 0,
+                      available: 0,
+                      nextDays: null,
+                    };
+                    prev.count += 1;
+                    if (status === "available") {
+                      prev.available += 1;
+                    } else if (prev.nextDays === null || days < prev.nextDays) {
+                      prev.nextDays = days;
+                    }
+                    grouped.set(account.provider_name, prev);
+                  }
+                  return Array.from(grouped.entries())
+                    .sort((a, b) => b[1].count - a[1].count)
+                    .map(([provider, stats]) => (
+                      <Link
+                        key={provider}
+                        href="/tools/ai-usage"
+                        className="block border border-ink/10 bg-cream/60 p-3.5 transition-colors hover:border-ember-deep/50 dark:border-white/10 dark:bg-[#17120f]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: getProviderAccentColor(provider) }}
+                            />
+                            <strong className="truncate text-sm font-bold">{provider}</strong>
+                          </span>
+                          {stats.available > 0 && (
+                            <span className="shrink-0 bg-green-100 px-1.5 py-0.5 text-[0.55rem] font-bold uppercase tracking-[0.08em] text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                              {stats.available} Ready
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 font-display text-lg font-bold tabular-nums">
+                          {stats.count} {stats.count === 1 ? "Account" : "Accounts"}
+                        </p>
+                        <p className="mt-0.5 text-[0.68rem] text-ink-soft dark:text-[#cfc2af]">
+                          {stats.nextDays !== null
+                            ? `Next reset in ${stats.nextDays} ${stats.nextDays === 1 ? "day" : "days"}`
+                            : "All accounts available"}
+                        </p>
+                      </Link>
+                    ));
+                })()}
+              </div>
+            )}
+          </section>
 
           <section className="mt-5 border border-ink/15 bg-paper p-5 dark:border-white/10 dark:bg-[#211b17]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

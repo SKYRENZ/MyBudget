@@ -31,6 +31,7 @@ import {
   updateTransactionDisplayMode,
   updateTransactionInteraction,
 } from "@/lib/transaction-preferences";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 type DataSettingsProps = {
   onExportCsv: () => void;
@@ -84,11 +85,19 @@ export function DataSettings({ onExportCsv }: DataSettingsProps) {
       URL.revokeObjectURL(url);
 
       setBackupFeedback({ type: "success", text: `Downloaded ${filename}` });
+      void notifyEvent({
+        title: "Backup Created",
+        message: `Downloaded ${filename}.`,
+        type: "success",
+        related_entity_type: "backup",
+      });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not create backup.";
       setBackupFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Could not create backup.",
+        text: msg,
       });
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setDownloadingBackup(false);
     }
@@ -111,7 +120,9 @@ export function DataSettings({ onExportCsv }: DataSettingsProps) {
     setSelectedFileName(file.name);
 
     if (!file.name.toLowerCase().endsWith(".json") && file.type !== "application/json") {
-      setValidationError("Unsupported file format. Please select a .json backup file.");
+      const msg = "Unsupported file format. Please select a .json backup file.";
+      setValidationError(msg);
+      toast.error("Invalid Backup File", msg);
       return;
     }
 
@@ -121,12 +132,15 @@ export function DataSettings({ onExportCsv }: DataSettingsProps) {
       const result = validateBackupPayload(json);
       if (!result.valid) {
         setValidationError(result.error);
+        toast.error("Invalid Backup File", result.error);
         return;
       }
       setParsedBackup(result.backup);
       setBackupSummary(result.summary);
     } catch {
-      setValidationError("Could not read backup file. Ensure it is valid, uncorrupted JSON.");
+      const msg = "Could not read backup file. Ensure it is valid, uncorrupted JSON.";
+      setValidationError(msg);
+      toast.error("Invalid Backup File", msg);
     }
   }
 
@@ -251,8 +265,16 @@ export function DataSettings({ onExportCsv }: DataSettingsProps) {
       });
       setReplaceConfirmation("");
       window.dispatchEvent(new Event("mybudget-data-restored"));
+      void notifyEvent({
+        title: "Backup Restored",
+        message: `Restored backup (${result.mode} mode).`,
+        type: "success",
+        related_entity_type: "backup",
+      });
     } catch (err) {
-      setRestoreError(err instanceof Error ? err.message : "Failed to restore backup.");
+      const msg = err instanceof Error ? err.message : "Failed to restore backup.";
+      setRestoreError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setRestoring(false);
     }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
 import { validatePasswordStrength, validateUsername } from "@/lib/account-validation";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 type AccountSettingsProps = {
   sessionUser: { id: string; username: string } | null;
@@ -73,11 +74,12 @@ export function AccountSettings({ sessionUser, loggingOut, onLogout }: AccountSe
       setUsername(updated.username || check.normalized);
       setFullName(updated.full_name ?? "");
       setAccountSuccess("Account details updated.");
+      toast.success("Preferences Saved", "Account details updated.");
       router.refresh();
     } catch (reason) {
-      setAccountError(
-        reason instanceof Error ? reason.message : "Could not update account details.",
-      );
+      const msg = reason instanceof Error ? reason.message : "Could not update account details.";
+      setAccountError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSavingAccount(false);
     }
@@ -120,10 +122,16 @@ export function AccountSettings({ sessionUser, loggingOut, onLogout }: AccountSe
       setNewPassword("");
       setConfirmPassword("");
       setPasswordSuccess(res.message || "Password updated successfully.");
+      void notifyEvent({
+        title: "Password Updated",
+        message: "Your account password was changed.",
+        type: "success",
+        related_entity_type: "system",
+      });
     } catch (reason) {
-      setPasswordError(
-        reason instanceof Error ? reason.message : "Could not update password.",
-      );
+      const msg = reason instanceof Error ? reason.message : "Could not update password.";
+      setPasswordError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSavingPassword(false);
     }
