@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Plus } from "lucide-react";
 import { BudgetTutorial, triggerTutorialReplay } from "@/components/tutorial/BudgetTutorial";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
+import { QuickAddTransactionModal } from "@/components/transactions/QuickAddTransactionModal";
 import { evaluateAndRefreshNotifications, notifyEvent, toast } from "@/lib/notifications";
 import { Container } from "@/components/ui/Container";
 import { Wordmark } from "@/components/ui/Wordmark";
@@ -86,6 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     getServerTransactionDisplaySnapshot,
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [toolsOpenPath, setToolsOpenPath] = useState<string | null>(null);
   const [mobileToolsOpenPath, setMobileToolsOpenPath] = useState<string | null>(null);
   const toolsOpen = toolsOpenPath === pathname;
@@ -450,12 +453,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               ⚙
             </button>
-            <Link
-              href="/expenses"
-              className="hidden items-center justify-center bg-ember-deep px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-white sm:flex"
+            <button
+              type="button"
+              onClick={() => setQuickAddOpen(true)}
+              className="hidden shrink-0 items-center justify-center whitespace-nowrap bg-ember-deep px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-ember lg:flex"
             >
               + Add transaction
-            </Link>
+            </button>
           </div>
         </Container>
       </header>
@@ -543,6 +547,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </nav>
+
+      <button
+        type="button"
+        onClick={() => setQuickAddOpen(true)}
+        aria-label="Add transaction"
+        className="mobile-bottom-nav fixed right-4 bottom-20 z-45 grid size-13 place-items-center rounded-full border-2 border-ink bg-ember-deep text-white shadow-[0_6px_18px_rgba(61,31,12,0.32)] transition-transform active:scale-95 lg:hidden dark:border-[#f7eddd]"
+      >
+        <Plus className="size-6" aria-hidden="true" />
+      </button>
+
+      {quickAddOpen && (
+        <QuickAddTransactionModal
+          open={quickAddOpen}
+          onClose={() => setQuickAddOpen(false)}
+        />
+      )}
 
       <SettingsPanel
         open={settingsOpen}

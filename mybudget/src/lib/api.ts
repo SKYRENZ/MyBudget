@@ -287,6 +287,27 @@ export const api = {
       authorizedFetch("/api/ai-usage") as Promise<
         import("@/lib/database-types").AiCreditAccount[]
       >,
+    query: (params: {
+      page?: number;
+      pageSize?: number;
+      provider?: string;
+      range?: import("@/lib/ai-usage").AiTimelineRange;
+      today?: string;
+    }) => {
+      const qs = new URLSearchParams({ paginated: "1" });
+      if (params.page) qs.set("page", String(params.page));
+      if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+      if (params.provider) qs.set("provider", params.provider);
+      if (params.range) qs.set("range", params.range);
+      if (params.today) qs.set("today", params.today);
+      return authorizedFetch(`/api/ai-usage?${qs.toString()}`) as Promise<{
+        items: import("@/lib/database-types").AiCreditAccount[];
+        total: number;
+        page: number;
+        pageSize: number;
+        totalPages: number;
+      }>;
+    },
     create: (body: {
       provider_name: string;
       account_email: string;
