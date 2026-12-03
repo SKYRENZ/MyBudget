@@ -1,18 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  Calendar,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Layers,
-  LayoutGrid,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { AiAccountDetailModal } from "@/components/tools/AiAccountDetailModal";
 import { AiUsageCalendar } from "@/components/tools/AiUsageCalendar";
 import { AiUsageFormModal } from "@/components/tools/AiUsageFormModal";
 import { AiUsageTimeline } from "@/components/tools/AiUsageTimeline";
@@ -21,14 +11,12 @@ import { Container } from "@/components/ui/Container";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import {
-  formatAiDate,
+  AI_PROVIDER_PRESETS,
   formatDaysRemaining,
   getAiUsageStatus,
   getAiUsageStatusLabel,
-  getCycleProgressPercent,
   getDaysRemaining,
   getProviderAccentColor,
-  getResetCycleLabel,
   getTodayDateKey,
   type AiUsageStatus,
 } from "@/lib/ai-usage";
@@ -36,14 +24,12 @@ import { api } from "@/lib/api";
 import type { AiCreditAccount } from "@/lib/database-types";
 import { notifyEvent, toast } from "@/lib/notifications";
 
-type StatusFilter = "all" | AiUsageStatus;
-type ViewMode = "grouped" | "cards";
+const PROVIDER_FILTER_KEY = "mybudget-ai-provider-filter";
 
-type EnrichedAccount = {
-  item: AiCreditAccount;
-  daysRemaining: number;
-  status: AiUsageStatus;
-  progressPercent: number;
+const STATUS_TEXT_STYLES: Record<AiUsageStatus, string> = {
+  available: "text-green-700 dark:text-green-400",
+  reset_soon: "text-amber-700 dark:text-amber-400",
+  exhausted: "text-ink-soft dark:text-[#cfc2af]",
 };
 
 const STATUS_BADGE_STYLES: Record<AiUsageStatus, string> = {
@@ -52,180 +38,16 @@ const STATUS_BADGE_STYLES: Record<AiUsageStatus, string> = {
   exhausted: "bg-ember-deep/15 text-ember-deep dark:bg-ember-deep/20 dark:text-ember-soft",
 };
 
-function AccountCard({
-  entry,
-  todayKey,
-  busyId,
-  confirmDeleteId,
-  onExhaustedToday,
-  onEdit,
-  onConfirmDelete,
-  onCancelDelete,
-  onDelete,
-}: {
-  entry: EnrichedAccount;
-  todayKey: string;
-  busyId: string | null;
-  confirmDeleteId: string | null;
-  onExhaustedToday: (item: AiCreditAccount) => void;
-  onEdit: (item: AiCreditAccount) => void;
-  onConfirmDelete: (id: string) => void;
-  onCancelDelete: () => void;
-  onDelete: (id: string) => void;
-}) {
-  const { item, daysRemaining, status, progressPercent } = entry;
-  const accent = getProviderAccentColor(item.provider_name);
-  const isConfirmingDelete = confirmDeleteId === item.id;
-  const isBusy = busyId === item.id;
-
-  return (
-    <article
-      className="flex flex-col justify-between border border-ink/15 bg-paper p-5 dark:border-white/10 dark:bg-[#211b17]"
-      style={{ borderTopWidth: "3px", borderTopColor: accent }}
-    >
-      <div>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="truncate font-display text-lg font-bold" title={item.account_email}>
-              {item.account_email}
-            </h3>
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-ink-soft dark:text-[#cfc2af]">
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: accent }}
-              />
-              <span>{item.provider_name}</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-[0.68rem] uppercase tracking-[0.08em]">
-                {getResetCycleLabel(Number(item.reset_cycle_days))}
-              </span>
-            </p>
-          </div>
-          <span
-            className={`shrink-0 px-2.5 py-1 text-[0.6rem] font-bold uppercase tracking-[0.12em] ${STATUS_BADGE_STYLES[status]}`}
-          >
-            {getAiUsageStatusLabel(status)}
-          </span>
-        </div>
-
-        {/* Days Remaining & Progress */}
-        <div className="mt-4 border border-ink/10 bg-cream/60 p-3 dark:border-white/10 dark:bg-[#17120f]">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-bold text-ink dark:text-[#f7eddd]">
-              <Clock className="size-3.5 text-ember-deep" />
-              <span className="tabular-nums">{formatDaysRemaining(daysRemaining)}</span>
-            </span>
-            <span className="text-[0.65rem] tabular-nums text-ink-soft dark:text-[#cfc2af]">
-              {progressPercent}% elapsed
-            </span>
-          </div>
-          <div className="mt-2 h-1.5 w-full bg-ink/10 dark:bg-white/10">
-            <div
-              className="h-full transition-all"
-              style={{
-                width: `${progressPercent}%`,
-                backgroundColor: status === "available" ? "#15803d" : accent,
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Dates */}
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-          <div>
-            <dt className="text-[0.58rem] font-bold uppercase tracking-[0.12em] text-ink-soft dark:text-[#cfc2af]">
-              Exhausted
-            </dt>
-            <dd className="mt-0.5 font-semibold">{formatAiDate(item.exhausted_date)}</dd>
-          </div>
-          <div>
-            <dt className="flex items-center gap-1 text-[0.58rem] font-bold uppercase tracking-[0.12em] text-ink-soft dark:text-[#cfc2af]">
-              <Calendar className="size-3" />
-              Predicted Reset
-            </dt>
-            <dd className="mt-0.5 font-semibold text-ember-deep">
-              {formatAiDate(item.predicted_reset_date)}
-            </dd>
-          </div>
-        </dl>
-
-        {item.notes && (
-          <p className="mt-3 border-t border-ink/10 pt-3 text-xs leading-relaxed text-ink-soft dark:border-white/10 dark:text-[#cfc2af]">
-            {item.notes}
-          </p>
-        )}
-      </div>
-
-      {/* Card Actions */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-3 dark:border-white/10">
-        <button
-          type="button"
-          disabled={isBusy || item.exhausted_date === todayKey}
-          onClick={() => onExhaustedToday(item)}
-          className="inline-flex items-center gap-1.5 border border-ink/15 px-2.5 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-ink-soft transition-colors hover:border-ember-deep hover:text-ember-deep disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/15 dark:text-[#cfc2af]"
-          title="Reset countdown starting from today"
-        >
-          <RotateCcw className="size-3" />
-          Exhausted Today
-        </button>
-
-        <div className="flex items-center gap-1.5">
-          {isConfirmingDelete ? (
-            <>
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => onDelete(item.id)}
-                className="bg-red-700 px-2.5 py-1.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-white hover:bg-red-800"
-              >
-                Confirm
-              </button>
-              <button
-                type="button"
-                onClick={onCancelDelete}
-                className="border border-ink/15 px-2 py-1.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink-soft dark:border-white/15 dark:text-[#cfc2af]"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => onEdit(item)}
-                aria-label={`Edit ${item.account_email}`}
-                className="grid size-8 place-items-center border border-ink/15 text-ink-soft hover:border-ink/40 hover:text-ink dark:border-white/15 dark:text-[#cfc2af]"
-              >
-                <Pencil className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onConfirmDelete(item.id)}
-                aria-label={`Delete ${item.account_email}`}
-                className="grid size-8 place-items-center border border-ink/15 text-ink-soft hover:border-red-500/50 hover:text-red-600 dark:border-white/15 dark:text-[#cfc2af]"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
 export default function AiUsageTrackerPage() {
   const [accounts, setAccounts] = useState<AiCreditAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [viewMode, setViewMode] = useState<ViewMode>("grouped");
-  const [collapsedProviders, setCollapsedProviders] = useState<Record<string, boolean>>({});
+  const [selectedProvider, setSelectedProvider] = useState<string>("all");
+  const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({});
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AiCreditAccount | null>(null);
-  const [defaultProvider, setDefaultProvider] = useState<string | undefined>(undefined);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [todayKey, setTodayKey] = useState<string>("");
 
   async function loadAccounts() {
@@ -237,6 +59,12 @@ export default function AiUsageTrackerPage() {
     api.aiUsage
       .list()
       .then((rows) => {
+        try {
+          const savedProvider = window.sessionStorage.getItem(PROVIDER_FILTER_KEY);
+          if (savedProvider) setSelectedProvider(savedProvider);
+        } catch {
+          // Ignore storage errors
+        }
         setTodayKey(getTodayDateKey());
         setAccounts(rows);
       })
@@ -249,82 +77,114 @@ export default function AiUsageTrackerPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const enriched = useMemo<EnrichedAccount[]>(() => {
+  function handleSelectProvider(provider: string) {
+    setSelectedProvider(provider);
+    try {
+      window.sessionStorage.setItem(PROVIDER_FILTER_KEY, provider);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const enriched = useMemo(() => {
     if (!todayKey) return [];
     return accounts
       .map((item) => {
         const daysRemaining = getDaysRemaining(item.predicted_reset_date, todayKey);
         const status = getAiUsageStatus(daysRemaining);
-        const progressPercent = getCycleProgressPercent(
-          item.exhausted_date,
-          Number(item.reset_cycle_days),
-          todayKey,
-        );
-        return { item, daysRemaining, status, progressPercent };
+        return { item, daysRemaining, status };
       })
-      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+      .sort((a, b) => {
+        if (a.daysRemaining !== b.daysRemaining) return a.daysRemaining - b.daysRemaining;
+        return a.item.account_email.localeCompare(b.item.account_email);
+      });
   }, [accounts, todayKey]);
 
-  const counts = useMemo(() => {
+  const overview = useMemo(() => {
     let available = 0;
-    let resetSoon = 0;
-    let exhausted = 0;
+    let waiting = 0;
     for (const entry of enriched) {
       if (entry.status === "available") available += 1;
-      else if (entry.status === "reset_soon") resetSoon += 1;
-      else exhausted += 1;
+      else waiting += 1;
     }
-    return { total: enriched.length, available, resetSoon, exhausted };
+    return { total: enriched.length, available, waiting };
+  }, [enriched]);
+
+  const providerChips = useMemo(() => {
+    const chips: Array<{ value: string; label: string }> = [{ value: "all", label: "All" }];
+    const seen = new Set<string>(["all"]);
+
+    for (const preset of AI_PROVIDER_PRESETS) {
+      seen.add(preset.name.toLowerCase());
+      chips.push({ value: preset.name, label: preset.shortName });
+    }
+
+    for (const entry of enriched) {
+      const raw = entry.item.provider_name.trim();
+      const lower = raw.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        chips.push({ value: raw, label: raw });
+      }
+    }
+
+    return chips;
   }, [enriched]);
 
   const filtered = useMemo(() => {
-    if (statusFilter === "all") return enriched;
-    return enriched.filter((entry) => entry.status === statusFilter);
-  }, [enriched, statusFilter]);
+    if (selectedProvider === "all") return enriched;
+    const target = selectedProvider.toLowerCase();
+    return enriched.filter((entry) => entry.item.provider_name.toLowerCase() === target);
+  }, [enriched, selectedProvider]);
 
   const groupedByProvider = useMemo(() => {
-    const groups = new Map<string, EnrichedAccount[]>();
+    const groups = new Map<string, typeof enriched>();
     for (const entry of filtered) {
       const provider = entry.item.provider_name;
       const list = groups.get(provider) ?? [];
       list.push(entry);
       groups.set(provider, list);
     }
-    return Array.from(groups.entries()).map(([provider, entries]) => {
-      const availableCount = entries.filter((e) => e.status === "available").length;
-      return { provider, entries, availableCount };
-    });
+    return Array.from(groups.entries()).map(([provider, entries]) => ({
+      provider,
+      entries,
+      availableCount: entries.filter((e) => e.status === "available").length,
+    }));
   }, [filtered]);
 
-  function openCreate(provider?: string) {
-    setEditing(null);
-    setDefaultProvider(provider);
-    setModalOpen(true);
-  }
-
-  function openEdit(account: AiCreditAccount) {
-    setEditing(account);
-    setDefaultProvider(undefined);
-    setModalOpen(true);
-  }
-
   function toggleProviderGroup(provider: string) {
-    setCollapsedProviders((prev) => ({
+    setExpandedProviders((prev) => ({
       ...prev,
       [provider]: !prev[provider],
     }));
   }
 
-  function setAllCollapsed(collapsed: boolean) {
+  function setAllExpanded(expanded: boolean) {
     const next: Record<string, boolean> = {};
     for (const group of groupedByProvider) {
-      next[group.provider] = collapsed;
+      next[group.provider] = expanded;
     }
-    setCollapsedProviders(next);
+    setExpandedProviders(next);
+  }
+
+  const selectedAccount = useMemo(
+    () => accounts.find((acc) => acc.id === selectedAccountId) ?? null,
+    [accounts, selectedAccountId],
+  );
+
+  function openCreate() {
+    setEditing(null);
+    setModalOpen(true);
+  }
+
+  function openEdit(account: AiCreditAccount) {
+    setSelectedAccountId(null);
+    setEditing(account);
+    setModalOpen(true);
   }
 
   async function handleExhaustedToday(account: AiCreditAccount) {
-    setBusyId(account.id);
+    setBusy(true);
     setError("");
     try {
       await api.aiUsage.update(account.id, { exhausted_date: todayKey });
@@ -335,16 +195,16 @@ export default function AiUsageTrackerPage() {
       setError(msg);
       toast.error("Unable to Save Changes", msg);
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
   async function handleDelete(id: string) {
-    setBusyId(id);
+    setBusy(true);
     setError("");
     try {
       await api.aiUsage.delete(id);
-      setConfirmDeleteId(null);
+      setSelectedAccountId(null);
       void notifyEvent({
         title: "AI Account Removed",
         message: "AI credit account removed from tracker.",
@@ -358,7 +218,7 @@ export default function AiUsageTrackerPage() {
       setError(msg);
       toast.error("Unable to Save Changes", msg);
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
@@ -367,9 +227,9 @@ export default function AiUsageTrackerPage() {
       <PageHeader
         eyebrow="Developer Tools"
         title="AI Credit Reset Tracker"
-        description="Track individual AI accounts by email, grouped under each provider, and predict when free-tier credits become available again."
+        description="Track individual AI accounts and see when free-tier quotas reset."
         actions={
-          <ActionButton primary onClick={() => openCreate()}>
+          <ActionButton primary onClick={openCreate}>
             <span className="inline-flex items-center gap-1.5">
               <Plus className="size-3.5" />
               Add Account
@@ -379,95 +239,105 @@ export default function AiUsageTrackerPage() {
       />
 
       {error && (
-        <div className="mt-5 border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+        <div className="mt-4 border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="mt-6 space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Skeleton className="h-52" />
-            <Skeleton className="h-52" />
-            <Skeleton className="h-52" />
-          </div>
+        <div className="mt-5 space-y-4">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-64" />
         </div>
       ) : (
         <>
-          {/* Summary KPIs */}
-          <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="border border-ink/15 bg-paper p-4 dark:border-white/10 dark:bg-[#211b17]">
-              <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
-                Tracked Accounts
-              </p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums">{counts.total}</p>
-            </div>
-            <div className="border border-ink/15 bg-paper p-4 dark:border-white/10 dark:bg-[#211b17]">
-              <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-green-700 dark:text-green-400">
-                Available
-              </p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums">
-                {counts.available}
-              </p>
-            </div>
-            <div className="border border-ink/15 bg-paper p-4 dark:border-white/10 dark:bg-[#211b17]">
-              <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">
-                Reset Soon (≤ 3d)
-              </p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums">
-                {counts.resetSoon}
-              </p>
-            </div>
-            <div className="border border-ink/15 bg-paper p-4 dark:border-white/10 dark:bg-[#211b17]">
-              <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ember-deep">
-                Exhausted
-              </p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums">
-                {counts.exhausted}
-              </p>
+          {/* Single AI Overview Card */}
+          <section className="mt-5 border border-ink/15 bg-paper p-4 sm:p-5 dark:border-white/10 dark:bg-[#211b17]">
+            <p className="text-[0.58rem] font-bold uppercase tracking-[0.18em] text-ember-deep">
+              AI Overview
+            </p>
+            <div className="mt-3 grid grid-cols-3 divide-x divide-ink/10 dark:divide-white/10">
+              <div className="pr-3">
+                <p className="font-display text-2xl font-bold tabular-nums sm:text-3xl">
+                  {overview.total}
+                </p>
+                <p className="mt-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-ink-soft dark:text-[#cfc2af]">
+                  {overview.total === 1 ? "Account" : "Accounts"}
+                </p>
+              </div>
+              <div className="px-3">
+                <p className="font-display text-2xl font-bold tabular-nums text-green-700 sm:text-3xl dark:text-green-400">
+                  {overview.available}
+                </p>
+                <p className="mt-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-ink-soft dark:text-[#cfc2af]">
+                  Available
+                </p>
+              </div>
+              <div className="pl-3">
+                <p className="font-display text-2xl font-bold tabular-nums text-ember-deep sm:text-3xl">
+                  {overview.waiting}
+                </p>
+                <p className="mt-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-ink-soft dark:text-[#cfc2af]">
+                  Waiting
+                </p>
+              </div>
             </div>
           </section>
 
-          {/* Filter & View Mode Bar */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by status">
-              {(
-                [
-                  ["all", `All (${counts.total})`],
-                  ["available", `Available (${counts.available})`],
-                  ["reset_soon", `Reset Soon (${counts.resetSoon})`],
-                  ["exhausted", `Exhausted (${counts.exhausted})`],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === value}
-                  onClick={() => setStatusFilter(value)}
-                  className={`border px-3 py-1.5 text-[0.65rem] font-bold uppercase tracking-[0.12em] transition-colors ${
-                    statusFilter === value
-                      ? "border-ember-deep bg-ember-deep text-white"
-                      : "border-ink/15 bg-paper text-ink-soft hover:border-ink/40 hover:text-ink dark:border-white/15 dark:bg-[#211b17] dark:text-[#cfc2af]"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+          {/* Sticky Horizontal Provider Filter Chips */}
+          <div className="sticky top-16 z-30 -mx-4 mt-4 border-b border-ink/10 bg-cream/95 px-4 py-2.5 backdrop-blur sm:top-18 sm:mx-0 sm:px-0 dark:border-white/10 dark:bg-[#17120f]/95">
+            <div
+              className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              role="tablist"
+              aria-label="Filter by AI provider"
+            >
+              {providerChips.map((chip) => {
+                const active = selectedProvider.toLowerCase() === chip.value.toLowerCase();
+                return (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectProvider(chip.value)}
+                    className={`shrink-0 border px-3 py-1.5 text-[0.68rem] font-bold uppercase tracking-[0.1em] transition-colors ${
+                      active
+                        ? "border-ember-deep bg-ember-deep text-white"
+                        : "border-ink/15 bg-paper text-ink-soft hover:border-ink/40 hover:text-ink dark:border-white/15 dark:bg-[#211b17] dark:text-[#cfc2af]"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
             </div>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {viewMode === "grouped" && groupedByProvider.length > 1 && (
-                <div className="flex items-center gap-1.5 text-[0.62rem] font-bold uppercase tracking-[0.12em]">
+          {/* Compact Account List (Grouped & Collapsed by Default when All is selected) */}
+          {filtered.length === 0 ? (
+            <section className="mt-4 border border-ink/15 bg-paper p-6 text-center dark:border-white/10 dark:bg-[#211b17]">
+              <p className="text-[0.62rem] font-bold uppercase tracking-[0.18em] text-ember-deep">
+                {accounts.length === 0 ? "No AI accounts yet" : "No matching accounts"}
+              </p>
+              <h2 className="mt-1.5 font-display text-xl font-bold">
+                {accounts.length === 0
+                  ? "Add your first AI account"
+                  : `No accounts under ${selectedProvider}`}
+              </h2>
+              <div className="mt-4 flex justify-center">
+                <ActionButton primary onClick={openCreate}>
+                  + Add Account
+                </ActionButton>
+              </div>
+            </section>
+          ) : selectedProvider === "all" ? (
+            <div className="mt-4 space-y-2.5">
+              {groupedByProvider.length > 1 && (
+                <div className="hidden items-center justify-end gap-1.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] sm:flex">
                   <button
                     type="button"
-                    onClick={() => setAllCollapsed(false)}
+                    onClick={() => setAllExpanded(true)}
                     className="text-ink-soft hover:text-ink dark:text-[#cfc2af] dark:hover:text-white"
                   >
                     Expand All
@@ -475,7 +345,7 @@ export default function AiUsageTrackerPage() {
                   <span className="text-ink/25 dark:text-white/20">/</span>
                   <button
                     type="button"
-                    onClick={() => setAllCollapsed(true)}
+                    onClick={() => setAllExpanded(false)}
                     className="text-ink-soft hover:text-ink dark:text-[#cfc2af] dark:hover:text-white"
                   >
                     Collapse All
@@ -483,63 +353,8 @@ export default function AiUsageTrackerPage() {
                 </div>
               )}
 
-              <div className="flex border border-ink/15 bg-paper dark:border-white/15 dark:bg-[#211b17]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("grouped")}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.1em] transition-colors ${
-                    viewMode === "grouped"
-                      ? "bg-ember-deep text-white"
-                      : "text-ink-soft hover:text-ink dark:text-[#cfc2af]"
-                  }`}
-                >
-                  <Layers className="size-3.5" />
-                  Grouped
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("cards")}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.1em] transition-colors ${
-                    viewMode === "cards"
-                      ? "bg-ember-deep text-white"
-                      : "text-ink-soft hover:text-ink dark:text-[#cfc2af]"
-                  }`}
-                >
-                  <LayoutGrid className="size-3.5" />
-                  Cards
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Account Cards / Grouped Provider List */}
-          {filtered.length === 0 ? (
-            <section className="mt-5 border border-ink/15 bg-paper p-6 text-center sm:p-8 dark:border-white/10 dark:bg-[#211b17]">
-              <p className="text-[0.62rem] font-bold uppercase tracking-[0.18em] text-ember-deep">
-                {accounts.length === 0 ? "No AI accounts tracked yet" : "No matching accounts"}
-              </p>
-              <h2 className="mt-2 font-display text-2xl font-bold">
-                {accounts.length === 0
-                  ? "Add your first AI account"
-                  : "Nothing in this status filter"}
-              </h2>
-              <p className="mx-auto mt-2 max-w-md text-sm text-ink-soft dark:text-[#cfc2af]">
-                {accounts.length === 0
-                  ? "Track multiple emails across GitHub Copilot, AntiGravity, Claude, ChatGPT, Gemini, or custom AI tools."
-                  : "Switch filters above or add another AI account."}
-              </p>
-              {accounts.length === 0 && (
-                <div className="mt-5 flex justify-center">
-                  <ActionButton primary onClick={() => openCreate()}>
-                    + Add AI Account
-                  </ActionButton>
-                </div>
-              )}
-            </section>
-          ) : viewMode === "grouped" ? (
-            <div className="mt-5 space-y-4">
               {groupedByProvider.map(({ provider, entries, availableCount }) => {
-                const isCollapsed = Boolean(collapsedProviders[provider]);
+                const isExpanded = Boolean(expandedProviders[provider]);
                 const accent = getProviderAccentColor(provider);
 
                 return (
@@ -547,63 +362,67 @@ export default function AiUsageTrackerPage() {
                     key={provider}
                     className="border border-ink/15 bg-paper dark:border-white/10 dark:bg-[#211b17]"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-                      <button
-                        type="button"
-                        onClick={() => toggleProviderGroup(provider)}
-                        aria-expanded={!isCollapsed}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                      >
-                        {isCollapsed ? (
-                          <ChevronRight className="size-4 shrink-0 text-ink-soft" />
+                    <button
+                      type="button"
+                      onClick={() => toggleProviderGroup(provider)}
+                      aria-expanded={isExpanded}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-ink/5 sm:px-5 dark:hover:bg-white/5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {isExpanded ? (
+                          <ChevronDown className="size-4 shrink-0 text-ink-soft" aria-hidden="true" />
                         ) : (
-                          <ChevronDown className="size-4 shrink-0 text-ink-soft" />
+                          <ChevronRight className="size-4 shrink-0 text-ink-soft" aria-hidden="true" />
                         )}
                         <span
                           className="size-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: accent }}
                         />
-                        <h2 className="truncate font-display text-lg font-bold sm:text-xl">
+                        <h2 className="truncate font-display text-base font-bold sm:text-lg">
                           {provider}
                         </h2>
-                        <span className="border border-ink/15 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink-soft dark:border-white/15 dark:text-[#cfc2af]">
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="border border-ink/15 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink-soft tabular-nums dark:border-white/15 dark:text-[#cfc2af]">
                           {entries.length} {entries.length === 1 ? "Account" : "Accounts"}
                         </span>
                         {availableCount > 0 && (
-                          <span className="bg-green-100 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                          <span className="bg-green-100 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-green-800 tabular-nums dark:bg-green-900/30 dark:text-green-300">
                             {availableCount} Available
                           </span>
                         )}
-                      </button>
+                      </div>
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => openCreate(provider)}
-                        className="inline-flex items-center gap-1 border border-ink/15 px-2.5 py-1 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-ink-soft hover:border-ember-deep hover:text-ember-deep dark:border-white/15 dark:text-[#cfc2af]"
-                      >
-                        <Plus className="size-3" />
-                        Add Account
-                      </button>
-                    </div>
+                    {isExpanded && (
+                      <div className="divide-y divide-ink/10 border-t border-ink/10 dark:divide-white/10 dark:border-white/10">
+                        {entries.map(({ item, daysRemaining, status }) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setSelectedAccountId(item.id)}
+                            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-ink/5 sm:px-5 dark:hover:bg-white/5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-bold text-ink dark:text-[#f7eddd]">
+                                {item.account_email}
+                              </p>
+                              <p className={`mt-0.5 text-xs font-semibold tabular-nums ${STATUS_TEXT_STYLES[status]}`}>
+                                {formatDaysRemaining(daysRemaining)}
+                              </p>
+                            </div>
 
-                    {!isCollapsed && (
-                      <div className="border-t border-ink/10 p-4 sm:p-5 dark:border-white/10">
-                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                          {entries.map((entry) => (
-                            <AccountCard
-                              key={entry.item.id}
-                              entry={entry}
-                              todayKey={todayKey}
-                              busyId={busyId}
-                              confirmDeleteId={confirmDeleteId}
-                              onExhaustedToday={handleExhaustedToday}
-                              onEdit={openEdit}
-                              onConfirmDelete={setConfirmDeleteId}
-                              onCancelDelete={() => setConfirmDeleteId(null)}
-                              onDelete={handleDelete}
-                            />
-                          ))}
-                        </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span
+                                className={`px-2 py-0.5 text-[0.58rem] font-bold uppercase tracking-[0.1em] ${STATUS_BADGE_STYLES[status]}`}
+                              >
+                                {getAiUsageStatusLabel(status)}
+                              </span>
+                              <ChevronRight className="size-4 text-ink-soft/70" aria-hidden="true" />
+                            </div>
+                          </button>
+                        ))}
                       </div>
                     )}
                   </section>
@@ -611,21 +430,44 @@ export default function AiUsageTrackerPage() {
               })}
             </div>
           ) : (
-            <section className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((entry) => (
-                <AccountCard
-                  key={entry.item.id}
-                  entry={entry}
-                  todayKey={todayKey}
-                  busyId={busyId}
-                  confirmDeleteId={confirmDeleteId}
-                  onExhaustedToday={handleExhaustedToday}
-                  onEdit={openEdit}
-                  onConfirmDelete={setConfirmDeleteId}
-                  onCancelDelete={() => setConfirmDeleteId(null)}
-                  onDelete={handleDelete}
-                />
-              ))}
+            <section className="mt-4 border border-ink/15 bg-paper divide-y divide-ink/10 dark:border-white/10 dark:bg-[#211b17] dark:divide-white/10">
+              {filtered.map(({ item, daysRemaining, status }) => {
+                const accent = getProviderAccentColor(item.provider_name);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedAccountId(item.id)}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-ink/5 sm:px-5 dark:hover:bg-white/5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-ink dark:text-[#f7eddd]">
+                        {item.account_email}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2 text-xs text-ink-soft dark:text-[#cfc2af]">
+                        <span
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: accent }}
+                        />
+                        <span className="truncate font-medium">{item.provider_name}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={`font-semibold tabular-nums ${STATUS_TEXT_STYLES[status]}`}>
+                          {formatDaysRemaining(daysRemaining)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 text-[0.58rem] font-bold uppercase tracking-[0.1em] ${STATUS_BADGE_STYLES[status]}`}
+                      >
+                        {getAiUsageStatusLabel(status)}
+                      </span>
+                      <ChevronRight className="size-4 text-ink-soft/70" aria-hidden="true" />
+                    </div>
+                  </button>
+                );
+              })}
             </section>
           )}
 
@@ -637,12 +479,24 @@ export default function AiUsageTrackerPage() {
         </>
       )}
 
+      {/* Detail Bottom Sheet (Mobile) / Modal (Desktop) */}
+      <AiAccountDetailModal
+        key={selectedAccount?.id ?? "detail-closed"}
+        account={selectedAccount}
+        todayKey={todayKey}
+        busy={busy}
+        onClose={() => setSelectedAccountId(null)}
+        onExhaustedToday={handleExhaustedToday}
+        onEdit={openEdit}
+        onDelete={handleDelete}
+      />
+
       {modalOpen && todayKey && (
         <AiUsageFormModal
-          key={editing?.id ?? defaultProvider ?? "new"}
+          key={editing?.id ?? (selectedProvider !== "all" ? selectedProvider : "new")}
           open={modalOpen}
           editing={editing}
-          defaultProvider={defaultProvider}
+          defaultProvider={selectedProvider !== "all" ? selectedProvider : undefined}
           todayKey={todayKey}
           onClose={() => setModalOpen(false)}
           onSaved={loadAccounts}
