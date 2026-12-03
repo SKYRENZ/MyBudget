@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import { MobileKeyboardViewport } from "@/components/layout/MobileKeyboardViewport";
+import { ToastViewport } from "@/components/notifications/ToastViewport";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-cream text-ink">
         <MobileKeyboardViewport />
         {children}
+        <ToastViewport />
       </body>
     </html>
   );

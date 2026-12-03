@@ -25,6 +25,7 @@ import { AccountBalancePreview } from "@/components/transactions/AccountBalanceP
 import { TransactionDetailCard } from "@/components/transactions/TransactionDetailCard";
 import { evaluateTransactionBalance } from "@/lib/account-balance";
 import { api } from "@/lib/api";
+import { notifyEvent, toast } from "@/lib/notifications";
 import {
   type CategorySort,
   getDefaultCategorySortSnapshot,
@@ -373,13 +374,14 @@ export default function ExpensesPage() {
     }
     if (isExpenseBlocked) {
       setError("Insufficient Funds. Please select another account or reduce the transaction amount.");
+      toast.error("Insufficient Funds", "Select another account or reduce the amount.");
       return;
     }
 
     setSaving(true);
     setError("");
     try {
-      await api.transactions.create({
+      const created = await api.transactions.create({
         type: "expense",
         description: description.trim(),
         amount: toStoredUsd(numericAmount),
@@ -388,6 +390,13 @@ export default function ExpensesPage() {
         transaction_date: transactionDate || currentLocalDate(),
         notes: null,
       });
+      void notifyEvent({
+        title: "Transaction Added",
+        message: `Expense "${description.trim()}" recorded.`,
+        type: "success",
+        related_entity_type: "transaction",
+        related_entity_id: created?.id ?? null,
+      });
       setDescription("");
       setAmount("");
       setCategoryId("");
@@ -395,7 +404,12 @@ export default function ExpensesPage() {
       setShowExpenseForm(false);
       await refreshAll();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not add expense");
+      const msg = reason instanceof Error ? reason.message : "Could not add expense";
+      setError(msg);
+      toast.error(
+        msg.toLowerCase().includes("insufficient") ? "Insufficient Funds" : "Unable to Save Changes",
+        msg,
+      );
     } finally {
       setSaving(false);
     }
@@ -410,7 +424,7 @@ export default function ExpensesPage() {
     setSaving(true);
     setError("");
     try {
-      await api.transactions.create({
+      const created = await api.transactions.create({
         type: "income",
         description: description.trim(),
         amount: toStoredUsd(numericAmount),
@@ -419,13 +433,22 @@ export default function ExpensesPage() {
         transaction_date: transactionDate || currentLocalDate(),
         notes: null,
       });
+      void notifyEvent({
+        title: "Transaction Added",
+        message: `Income "${description.trim()}" recorded.`,
+        type: "success",
+        related_entity_type: "transaction",
+        related_entity_id: created?.id ?? null,
+      });
       setDescription("");
       setAmount("");
       setAccountId("");
       setShowIncomeForm(false);
       await refreshAll();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not add income");
+      const msg = reason instanceof Error ? reason.message : "Could not add income";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }
@@ -440,11 +463,18 @@ export default function ExpensesPage() {
     setSaving(true);
     setError("");
     try {
-      await api.categories.create({
+      const created = await api.categories.create({
         name: categoryName.trim(),
         monthly_budget: numericBudget >= 0 ? toStoredUsd(numericBudget) : 0,
         icon: categoryIcon.trim() || null,
         color: normalizeHexColor(categoryColor, DEFAULT_CATEGORY_COLOR),
+      });
+      void notifyEvent({
+        title: "Category Created",
+        message: `"${categoryName.trim()}" category added.`,
+        type: "success",
+        related_entity_type: "category",
+        related_entity_id: created?.id ?? null,
       });
       setCategoryName("");
       setCategoryBudget("");
@@ -453,7 +483,9 @@ export default function ExpensesPage() {
       setShowCategoryForm(false);
       await loadMetadata();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not add category");
+      const msg = reason instanceof Error ? reason.message : "Could not add category";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }
@@ -528,9 +560,21 @@ export default function ExpensesPage() {
       }
       setShowImportForm(false);
       await refreshAll();
+      if (imported > 0) {
+        void notifyEvent({
+          title: "CSV Imported",
+          message: `Imported ${imported} ${imported === 1 ? "transaction" : "transactions"}.`,
+          type: "success",
+          related_entity_type: "transaction",
+        });
+      } else {
+        toast.warning("No Transactions Imported", "No valid transactions were found in the CSV.");
+      }
       setError(imported ? "" : "No valid transactions were found in the CSV.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not import CSV");
+      const msg = reason instanceof Error ? reason.message : "Could not import CSV";
+      setError(msg);
+      toast.error("Unable to Import CSV", msg);
     } finally {
       setSaving(false);
     }

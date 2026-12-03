@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Account, Category, RecurringFrequency, RecurringTransaction, Transaction } from "@/lib/database-types";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
   { value: "daily",     label: "Daily" },
@@ -87,13 +88,29 @@ export function CreateRecurringModal({ transaction, existingRecurring, categorie
       };
       if (isEditing && existingRecurring) {
         await api.recurringTransactions.update(existingRecurring.id, payload);
+        void notifyEvent({
+          title: "Recurring Transaction Updated",
+          message: `"${name.trim()}" schedule updated.`,
+          type: "success",
+          related_entity_type: "recurring_transaction",
+          related_entity_id: existingRecurring.id,
+        });
       } else {
-        await api.recurringTransactions.create(payload);
+        const created = await api.recurringTransactions.create(payload);
+        void notifyEvent({
+          title: "Recurring Transaction Created",
+          message: `"${name.trim()}" scheduled.`,
+          type: "success",
+          related_entity_type: "recurring_transaction",
+          related_entity_id: created?.id ?? null,
+        });
       }
       onSaved();
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : `Could not ${isEditing ? "update" : "create"} recurring transaction.`);
+      const msg = reason instanceof Error ? reason.message : `Could not ${isEditing ? "update" : "create"} recurring transaction.`;
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }

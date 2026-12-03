@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { formatDisplayDate, useDateFormat } from "@/lib/app-preferences";
 import { formatCurrency } from "@/lib/currency";
 import type { Transaction } from "@/lib/database-types";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 type Props = {
   transaction: Transaction;
@@ -22,10 +23,19 @@ export function DeleteTransactionModal({ transaction, onClose, onDeleted }: Prop
     setError("");
     try {
       await api.transactions.delete(transaction.id);
+      void notifyEvent({
+        title: "Transaction Deleted",
+        message: transaction.description || "Transaction removed from your ledger.",
+        type: "info",
+        related_entity_type: "transaction",
+        related_entity_id: transaction.id,
+      });
       onDeleted();
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete transaction.");
+      const msg = reason instanceof Error ? reason.message : "Could not delete transaction.";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setDeleting(false);
     }

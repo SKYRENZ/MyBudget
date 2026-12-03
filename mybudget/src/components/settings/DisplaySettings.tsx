@@ -26,6 +26,7 @@ import {
   type DefaultAmountVisibility,
   type PrivacyConfig,
 } from "@/lib/privacy-preferences";
+import { toast } from "@/lib/notifications";
 
 const THEME_EVENT = "mybudget-theme-change";
 const THEME_KEY = "mybudget-theme";
@@ -62,12 +63,18 @@ export function DisplaySettings() {
 
   function handleIndicatorStyleChange(style: CategoryIndicatorStyle) {
     updateCategoryIndicatorStyle(style);
-    void api.preferences.update({ categoryIndicatorStyle: style }).catch(() => {});
+    void api.preferences
+      .update({ categoryIndicatorStyle: style })
+      .then(() => toast.success("Preferences Saved", "Category indicator style updated."))
+      .catch(() => toast.error("Unable to Save Changes", "Could not save indicator style."));
   }
 
   function handleSectionToggle(key: keyof PrivacyConfig, checked: boolean) {
     updatePrivacyConfig({ [key]: checked });
-    void api.profile.update({ [key]: checked }).catch(() => {});
+    void api.profile
+      .update({ [key]: checked })
+      .then(() => toast.success("Privacy Settings Updated", "Section visibility updated."))
+      .catch(() => toast.error("Unable to Save Changes", "Could not update privacy settings."));
   }
 
   function applyTheme(choice: ThemeChoice) {

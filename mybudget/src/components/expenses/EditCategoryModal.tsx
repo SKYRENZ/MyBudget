@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { DEFAULT_CATEGORY_COLOR, normalizeHexColor } from "@/lib/category-colors";
 import { toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Category } from "@/lib/database-types";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 type Props = {
   category: Category;
@@ -55,10 +56,19 @@ export function EditCategoryModal({ category, onClose, onSaved }: Props) {
         color: normalizeHexColor(color, DEFAULT_CATEGORY_COLOR),
         monthly_budget: monthlyBudget.trim() === "" ? 0 : toStoredUsd(numericBudget),
       });
+      void notifyEvent({
+        title: "Category Updated",
+        message: `"${name.trim()}" updated.`,
+        type: "success",
+        related_entity_type: "category",
+        related_entity_id: category.id,
+      });
       onSaved();
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not update category.");
+      const msg = reason instanceof Error ? reason.message : "Could not update category.";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }

@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { formatCurrency, getCurrencySymbol, toDisplayAmount, toStoredUsd } from "@/lib/currency";
 import type { Account, FinancialGoal, SavingsGoal } from "@/lib/database-types";
 import { useHideAmounts, usePrivacyConfig } from "@/lib/privacy-preferences";
+import { notifyEvent, toast } from "@/lib/notifications";
 
 type PlanningDialog = "contribution" | "savings" | "goal" | null;
 type DeleteTarget =
@@ -152,13 +153,29 @@ export default function SavingsPage() {
       };
       if (editingSaving) {
         await api.savingsGoals.update(editingSaving.id, payload);
+        void notifyEvent({
+          title: status === "archived" ? "Goal Archived" : "Goal Updated",
+          message: `"${name.trim()}" updated.`,
+          type: "success",
+          related_entity_type: "savings_goal",
+          related_entity_id: editingSaving.id,
+        });
       } else {
-        await api.savingsGoals.create(payload);
+        const created = await api.savingsGoals.create(payload);
+        void notifyEvent({
+          title: "Savings Goal Created",
+          message: `"${name.trim()}" created.`,
+          type: "success",
+          related_entity_type: "savings_goal",
+          related_entity_id: created?.id ?? null,
+        });
       }
       closeDialog();
       await loadPlanning();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save savings fund");
+      const msg = reason instanceof Error ? reason.message : "Could not save savings fund";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }
@@ -185,14 +202,33 @@ export default function SavingsPage() {
           goal_id: goalId,
           ...payload,
         });
+        void notifyEvent({
+          title: "Contribution Added",
+          message: "Contribution recorded toward your savings fund.",
+          type: "success",
+          related_entity_type: "savings_goal",
+          related_entity_id: goalId,
+        });
       } else if (selectedGoalId.startsWith("goal:")) {
         const goalId = selectedGoalId.replace("goal:", "");
         await api.financialGoals.contribute(goalId, payload);
+        void notifyEvent({
+          title: "Contribution Added",
+          message: "Contribution recorded toward your financial goal.",
+          type: "success",
+          related_entity_type: "financial_goal",
+          related_entity_id: goalId,
+        });
       }
       closeDialog();
       await loadPlanning();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not add contribution");
+      const msg = reason instanceof Error ? reason.message : "Could not add contribution";
+      setError(msg);
+      toast.error(
+        msg.toLowerCase().includes("insufficient") ? "Insufficient Funds" : "Unable to Save Changes",
+        msg,
+      );
     } finally {
       setSaving(false);
     }
@@ -216,13 +252,29 @@ export default function SavingsPage() {
       };
       if (editingGoal) {
         await api.financialGoals.update(editingGoal.id, payload);
+        void notifyEvent({
+          title: status === "archived" ? "Goal Archived" : "Goal Updated",
+          message: `"${name.trim()}" updated.`,
+          type: "success",
+          related_entity_type: "financial_goal",
+          related_entity_id: editingGoal.id,
+        });
       } else {
-        await api.financialGoals.create(payload);
+        const created = await api.financialGoals.create(payload);
+        void notifyEvent({
+          title: "Savings Goal Created",
+          message: `"${name.trim()}" created.`,
+          type: "success",
+          related_entity_type: "financial_goal",
+          related_entity_id: created?.id ?? null,
+        });
       }
       closeDialog();
       await loadPlanning();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save goal");
+      const msg = reason instanceof Error ? reason.message : "Could not save goal";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     } finally {
       setSaving(false);
     }
@@ -230,12 +282,22 @@ export default function SavingsPage() {
 
   async function archiveSavingGoal(goal: SavingsGoal) {
     try {
+      const nextStatus = goal.status === "archived" ? "active" : "archived";
       await api.savingsGoals.update(goal.id, {
-        status: goal.status === "archived" ? "active" : "archived",
+        status: nextStatus,
+      });
+      void notifyEvent({
+        title: nextStatus === "archived" ? "Goal Archived" : "Goal Updated",
+        message: `"${goal.name}" ${nextStatus === "archived" ? "archived" : "restored"}.`,
+        type: "info",
+        related_entity_type: "savings_goal",
+        related_entity_id: goal.id,
       });
       await loadPlanning();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not update fund");
+      const msg = reason instanceof Error ? reason.message : "Could not update fund";
+      setError(msg);
+      toast.error("Unable to Save Changes", msg);
     }
   }
 

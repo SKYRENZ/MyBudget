@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
 
-  const [transactions, accounts, initialCategories, savingsGoals, budgets] = await Promise.all([
+  const [transactions, accounts, initialCategories, savingsGoals, budgets, aiCreditAccounts] = await Promise.all([
     transactionQuery.order("transaction_date", { ascending: false }),
     auth.supabase.from("accounts").select("*").eq("user_id", auth.user.id).order("name"),
     categoriesPromise,
@@ -36,6 +36,11 @@ export async function GET(request: Request) {
     month && year
       ? auth.supabase.from("budgets").select("*, categories(name,icon,color)").eq("user_id", auth.user.id).eq("month", Number(month)).eq("year", Number(year))
       : auth.supabase.from("budgets").select("*, categories(name,icon,color)").eq("user_id", auth.user.id),
+    auth.supabase
+      .from("ai_credit_accounts")
+      .select("*")
+      .eq("user_id", auth.user.id)
+      .order("predicted_reset_date", { ascending: true }),
   ]);
 
   let categories = initialCategories;
@@ -59,5 +64,6 @@ export async function GET(request: Request) {
     categories: categories.data ?? [],
     savingsGoals: savingsGoals.data ?? [],
     budgets: budgets.data ?? [],
+    aiCreditAccounts: aiCreditAccounts.error ? [] : (aiCreditAccounts.data ?? []),
   });
 }
