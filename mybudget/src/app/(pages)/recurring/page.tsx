@@ -242,18 +242,30 @@ export default function RecurringTransactionsPage() {
         }
       />
 
-      <div className="mt-5 flex gap-0 border-b border-ink/12 dark:border-white/10">
+      <div className="mt-5 flex overflow-x-auto border-b border-ink/12 dark:border-white/10">
         <Link
           href="/savings"
-          className="border-b-2 border-transparent px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ink-soft transition-colors hover:text-ink dark:text-[#cfc2af]"
+          className="shrink-0 border-b-2 border-transparent px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ink-soft transition-colors hover:text-ink dark:text-[#cfc2af]"
         >
-          Savings &amp; Goals
+          Savings
+        </Link>
+        <Link
+          href="/savings#goals"
+          className="shrink-0 border-b-2 border-transparent px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ink-soft transition-colors hover:text-ink dark:text-[#cfc2af]"
+        >
+          Goals
         </Link>
         <Link
           href="/recurring"
-          className="border-b-2 border-ember-deep px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ember-deep"
+          className="shrink-0 border-b-2 border-ember-deep px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ember-deep"
         >
-          Recurring Transactions
+          Recurring
+        </Link>
+        <Link
+          href="/debts"
+          className="shrink-0 border-b-2 border-transparent px-4 py-2.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ink-soft transition-colors hover:text-ink dark:text-[#cfc2af]"
+        >
+          Debts
         </Link>
       </div>
 

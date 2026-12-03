@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
 
-  const [transactions, accounts, initialCategories, savingsGoals, budgets, aiCreditAccounts] = await Promise.all([
+  const [transactions, accounts, initialCategories, savingsGoals, budgets, aiCreditAccounts, debts, debtPayments] = await Promise.all([
     transactionQuery.order("transaction_date", { ascending: false }),
     auth.supabase.from("accounts").select("*").eq("user_id", auth.user.id).order("name"),
     categoriesPromise,
@@ -41,6 +41,17 @@ export async function GET(request: Request) {
       .select("*")
       .eq("user_id", auth.user.id)
       .order("predicted_reset_date", { ascending: true }),
+    auth.supabase
+      .from("debts")
+      .select("*")
+      .eq("user_id", auth.user.id)
+      .order("due_day", { ascending: true }),
+    auth.supabase
+      .from("debt_payments")
+      .select("*")
+      .eq("user_id", auth.user.id)
+      .order("payment_date", { ascending: false })
+      .limit(100),
   ]);
 
   let categories = initialCategories;
@@ -65,5 +76,7 @@ export async function GET(request: Request) {
     savingsGoals: savingsGoals.data ?? [],
     budgets: budgets.data ?? [],
     aiCreditAccounts: aiCreditAccounts.error ? [] : (aiCreditAccounts.data ?? []),
+    debts: debts.error ? [] : (debts.data ?? []),
+    debtPayments: debtPayments.error ? [] : (debtPayments.data ?? []),
   });
 }

@@ -372,6 +372,120 @@ export const api = {
       authorizedFetch("/api/notifications/evaluate", { method: "POST" }) as Promise<{
         created: number;
       }>,
+    updatePayment: (
+      debtId: string,
+      paymentId: string,
+      body: {
+        amount?: number;
+        payment_date?: string;
+        account_id?: string | null;
+        notes?: string | null;
+      },
+    ) =>
+      authorizedFetch(`/api/debts/${debtId}/payments/${paymentId}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }) as Promise<{
+        debt: import("@/lib/database-types").Debt;
+        payment: import("@/lib/database-types").DebtPayment;
+        completed: boolean;
+      }>,
+    deletePayment: (debtId: string, paymentId: string) =>
+      authorizedFetch(`/api/debts/${debtId}/payments/${paymentId}`, {
+        method: "DELETE",
+      }) as Promise<{ ok: boolean }>,
+  },
+  debts: {
+    list: () =>
+      authorizedFetch("/api/debts") as Promise<{
+        debts: import("@/lib/database-types").Debt[];
+        payments: import("@/lib/database-types").DebtPayment[];
+        tableMissing?: boolean;
+      }>,
+    create: (body: {
+      name: string;
+      debt_type: import("@/lib/database-types").DebtType;
+      provider: string;
+      original_amount: number;
+      current_balance?: number;
+      interest_rate?: number | null;
+      monthly_due: number;
+      due_day: number;
+      start_date: string;
+      end_date?: string | null;
+      payment_account_id?: string | null;
+      notes?: string | null;
+    }) =>
+      authorizedFetch("/api/debts", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }) as Promise<import("@/lib/database-types").Debt>,
+    update: (
+      id: string,
+      body: Partial<{
+        name: string;
+        debt_type: import("@/lib/database-types").DebtType;
+        provider: string;
+        original_amount: number;
+        current_balance: number;
+        interest_rate: number | null;
+        monthly_due: number;
+        due_day: number;
+        start_date: string;
+        end_date: string | null;
+        payment_account_id: string | null;
+        notes: string | null;
+        is_active: boolean;
+      }>,
+    ) =>
+      authorizedFetch(`/api/debts/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }) as Promise<import("@/lib/database-types").Debt>,
+    delete: (id: string) =>
+      authorizedFetch(`/api/debts/${id}`, { method: "DELETE" }) as Promise<{ ok: boolean }>,
+    recordPayment: (
+      id: string,
+      body: {
+        amount: number;
+        payment_date: string;
+        due_date?: string | null;
+        status?: Exclude<import("@/lib/database-types").DebtPaymentStatus, "pending">;
+        extra_payment_mode?: import("@/lib/database-types").ExtraPaymentMode | null;
+        account_id?: string | null;
+        notes?: string | null;
+      },
+    ) =>
+      authorizedFetch(`/api/debts/${id}/pay`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }) as Promise<{
+        debt: import("@/lib/database-types").Debt;
+        payment: import("@/lib/database-types").DebtPayment;
+        completed: boolean;
+      }>,
+    updatePayment: (
+      debtId: string,
+      paymentId: string,
+      body: {
+        amount?: number;
+        payment_date?: string;
+        account_id?: string | null;
+        notes?: string | null;
+      },
+    ) =>
+      authorizedFetch(`/api/debts/${debtId}/payments/${paymentId}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }) as Promise<{
+        debt: import("@/lib/database-types").Debt;
+        payment: import("@/lib/database-types").DebtPayment;
+        completed: boolean;
+      }>,
+    deletePayment: (debtId: string, paymentId: string) =>
+      authorizedFetch(`/api/debts/${debtId}/payments/${paymentId}`, {
+        method: "DELETE",
+      }) as Promise<{ ok: boolean }>,
   },
   backup: {
     download: async (localSettings?: Record<string, unknown>) => {
@@ -411,5 +525,27 @@ export const api = {
           local_settings?: Record<string, unknown> | null;
         };
       }>,
+    updatePayment: (
+      debtId: string,
+      paymentId: string,
+      body: {
+        amount?: number;
+        payment_date?: string;
+        account_id?: string | null;
+        notes?: string | null;
+      },
+    ) =>
+      authorizedFetch(`/api/debts/${debtId}/payments/${paymentId}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }) as Promise<{
+        debt: import("@/lib/database-types").Debt;
+        payment: import("@/lib/database-types").DebtPayment;
+        completed: boolean;
+      }>,
+    deletePayment: (debtId: string, paymentId: string) =>
+      authorizedFetch(`/api/debts/${debtId}/payments/${paymentId}`, {
+        method: "DELETE",
+      }) as Promise<{ ok: boolean }>,
   },
 };

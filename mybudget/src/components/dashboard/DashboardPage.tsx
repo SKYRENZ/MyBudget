@@ -28,7 +28,8 @@ import {
   getProviderAccentColor,
   getTodayDateKey,
 } from "@/lib/ai-usage";
-import type { AiCreditAccount } from "@/lib/database-types";
+import { computeNetWorthSummary } from "@/lib/debts";
+import type { Account, AiCreditAccount, Debt } from "@/lib/database-types";
 import { useHideAmounts, usePrivacyConfig } from "@/lib/privacy-preferences";
 
 function getTimeGreeting(date: Date): string {
@@ -53,7 +54,7 @@ type DashboardData = {
     transaction_date: string;
     categories?: { name: string } | null;
   }>;
-  accounts: Array<{ id: string; name: string; type: string; balance: number }>;
+  accounts: Account[];
   categories: Array<{ id: string; name: string; monthly_budget: number }>;
   savingsGoals: Array<{
     id: string;
@@ -64,6 +65,7 @@ type DashboardData = {
   }>;
   budgets: Array<{ id: string; limit_amount: number; categories: { name: string } | null }>;
   aiCreditAccounts?: AiCreditAccount[];
+  debts?: Debt[];
 };
 
 export function DashboardPage() {
@@ -82,24 +84,29 @@ export function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const current = new Date();
-    Promise.all([
-      api.dashboard(current.getMonth() + 1, current.getFullYear()),
-      api.profile.get().catch(() => null),
-    ])
-      .then(([dashboardData, profile]) => {
-        if (cancelled) return;
-        setNow(current);
-        setData(dashboardData);
-        setUserName(getDisplayFirstName(profile?.full_name, profile?.username));
-      })
-      .catch((reason) => {
-        if (cancelled) return;
-        setNow(current);
-        setError(reason instanceof Error ? reason.message : "Could not load dashboard");
-      });
+    function fetchDashboard() {
+      const current = new Date();
+      Promise.all([
+        api.dashboard(current.getMonth() + 1, current.getFullYear()),
+        api.profile.get().catch(() => null),
+      ])
+        .then(([dashboardData, profile]) => {
+          if (cancelled) return;
+          setNow(current);
+          setData(dashboardData);
+          setUserName(getDisplayFirstName(profile?.full_name, profile?.username));
+        })
+        .catch((reason) => {
+          if (cancelled) return;
+          setNow(current);
+          setError(reason instanceof Error ? reason.message : "Could not load dashboard");
+        });
+    }
+    fetchDashboard();
+    window.addEventListener("mybudget-transactions-changed", fetchDashboard);
     return () => {
       cancelled = true;
+      window.removeEventListener("mybudget-transactions-changed", fetchDashboard);
     };
   }, []);
 
@@ -502,6 +509,65 @@ export function DashboardPage() {
               )}
             </section>
           </div>
+
+          <section className="mt-5 border border-ink/15 bg-paper p-5 dark:border-white/10 dark:bg-[#211b17]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ember-deep">
+                  Balance Sheet
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold">Financial Health</h2>
+              </div>
+              <Link
+                href="/debts"
+                className="text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ember-deep transition-colors hover:underline"
+              >
+                Manage Debts →
+              </Link>
+            </div>
+            {(() => {
+              const { assets, liabilities, netWorth, debtLiabilities } = computeNetWorthSummary(
+                data.accounts ?? [],
+                data.debts ?? [],
+              );
+              return (
+                <div className="mt-4 grid gap-4 border-t border-ink/10 pt-4 sm:grid-cols-3 dark:border-white/10">
+                  <div>
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
+                      Assets
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">
+                      {formatCurrency(assets, "dashboard")}
+                    </p>
+                  </div>
+                  <div className="border-t border-ink/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5 dark:border-white/10">
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
+                      Outstanding Debt / Liabilities
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums text-ember-deep">
+                      {formatCurrency(liabilities, "dashboard")}
+                    </p>
+                    {debtLiabilities > 0 && (
+                      <Link
+                        href="/debts"
+                        className="mt-1 inline-block text-[0.65rem] font-semibold text-ink-soft hover:text-ember-deep dark:text-[#cfc2af]"
+                      >
+                        {formatCurrency(debtLiabilities, "dashboard")} in active debts →
+                      </Link>
+                    )}
+                  </div>
+                  <div className="border-t border-ink/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5 dark:border-white/10">
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ink-soft dark:text-[#cfc2af]">
+                      Net Worth
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums">
+                      {formatCurrency(netWorth, "dashboard")}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
 
           <section className="mt-5 border border-ink/15 bg-paper p-5 dark:border-white/10 dark:bg-[#211b17]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { CategoryCustomizeSheet } from "@/components/expenses/CategoryCustomizeSheet";
 import { CategoryColorPicker } from "@/components/expenses/CategoryColorPicker";
 import { EditCategoryModal } from "@/components/expenses/EditCategoryModal";
+import { DebtFormModal, type DebtFormPrefill } from "@/components/debts/DebtFormModal";
+import { detectDebtFinancedAccount } from "@/lib/debts";
 import {
   CategoriesFirstLayout,
   TransactionsFirstLayout,
@@ -148,6 +150,8 @@ export default function ExpensesPage() {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [budgetCategoryId, setBudgetCategoryId] = useState("");
   const [budgetLimit, setBudgetLimit] = useState("");
+  const [debtPromptPrefill, setDebtPromptPrefill] = useState<DebtFormPrefill | null>(null);
+  const [debtModalOpen, setDebtModalOpen] = useState(false);
 
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const requestIdRef = useRef(0);
@@ -381,13 +385,15 @@ export default function ExpensesPage() {
     setSaving(true);
     setError("");
     try {
+      const storedAmt = toStoredUsd(numericAmount);
+      const usedDate = transactionDate || currentLocalDate();
       const created = await api.transactions.create({
         type: "expense",
         description: description.trim(),
-        amount: toStoredUsd(numericAmount),
+        amount: storedAmt,
         category_id: categoryId || null,
         account_id: accountId || null,
-        transaction_date: transactionDate || currentLocalDate(),
+        transaction_date: usedDate,
         notes: null,
       });
       void notifyEvent({
@@ -397,6 +403,16 @@ export default function ExpensesPage() {
         related_entity_type: "transaction",
         related_entity_id: created?.id ?? null,
       });
+      const detection = detectDebtFinancedAccount(selectedAccount);
+      if (detection.detected) {
+        setDebtPromptPrefill({
+          name: description.trim(),
+          debt_type: detection.suggestedDebtType,
+          provider: detection.suggestedProvider,
+          original_amount: storedAmt,
+          start_date: usedDate,
+        });
+      }
       setDescription("");
       setAmount("");
       setCategoryId("");
@@ -1252,6 +1268,49 @@ export default function ExpensesPage() {
         category={editingCategory}
         onClose={() => setEditingCategory(null)}
         onSaved={() => void refreshAll()}
+      />
+    )}
+    {debtPromptPrefill && !debtModalOpen && (
+      <div
+        className="mobile-modal-backdrop fixed inset-x-0 z-70 flex items-end justify-center bg-ink/45 p-2 backdrop-blur-xs sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="mobile-modal-panel w-full max-w-md border border-ink/20 bg-paper p-5 shadow-2xl dark:border-white/15 dark:bg-[#211b17]">
+          <p className="text-[0.6rem] font-bold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-300">
+            Debt Auto-Detection
+          </p>
+          <h2 className="mt-1 font-display text-xl font-bold">
+            This appears to be a debt-financed purchase.
+          </h2>
+          <p className="mt-2 text-xs text-ink-soft dark:text-[#cfc2af]">
+            Do you want to create a debt entry for {debtPromptPrefill.provider}?
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <ActionButton onClick={() => setDebtPromptPrefill(null)}>
+              Expense Only
+            </ActionButton>
+            <ActionButton primary onClick={() => setDebtModalOpen(true)}>
+              Create Debt
+            </ActionButton>
+          </div>
+        </div>
+      </div>
+    )}
+    {debtModalOpen && debtPromptPrefill && (
+      <DebtFormModal
+        open={debtModalOpen}
+        editing={null}
+        prefill={debtPromptPrefill}
+        accounts={accounts}
+        onClose={() => {
+          setDebtModalOpen(false);
+          setDebtPromptPrefill(null);
+        }}
+        onSaved={() => {
+          setDebtModalOpen(false);
+          setDebtPromptPrefill(null);
+        }}
       />
     )}
     </>
