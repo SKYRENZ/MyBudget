@@ -152,10 +152,57 @@ export type AppNotification = {
   created_at: string;
 };
 
+export type DebtType =
+  | "bnpl"
+  | "credit_account"
+  | "loan"
+  | "major_financing"
+  | "custom";
+
+export type Debt = {
+  id: string;
+  user_id: string;
+  name: string;
+  debt_type: DebtType;
+  provider: string;
+  original_amount: number | string;
+  current_balance: number | string;
+  interest_rate: number | string | null;
+  monthly_due: number | string;
+  due_day: number;
+  start_date: string;
+  end_date: string | null;
+  payment_account_id: string | null;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DebtPaymentStatus = "pending" | "paid" | "partial" | "overpaid" | "skipped";
+
+export type ExtraPaymentMode = "reduce_future" | "reduce_final" | "apply_principal";
+
+export type DebtPayment = {
+  id: string;
+  user_id: string;
+  debt_id: string;
+  amount: number | string;
+  payment_date: string;
+  due_date?: string | null;
+  status?: Exclude<DebtPaymentStatus, "pending">;
+  extra_payment_mode?: ExtraPaymentMode | null;
+  account_id: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
 export type DashboardData = {
   transactions: Transaction[];
   accounts: Account[];
   categories: Category[];
   savingsGoals: SavingsGoal[];
   aiCreditAccounts?: AiCreditAccount[];
+  debts?: Debt[];
+  debtPayments?: DebtPayment[];
 };

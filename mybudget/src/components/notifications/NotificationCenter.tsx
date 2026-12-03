@@ -53,6 +53,8 @@ function getEntityHref(entityType: string | null): string | null {
       return "/accounts";
     case "ai_credit_account":
       return "/tools/ai-usage";
+    case "debt":
+      return "/debts";
     default:
       return null;
   }

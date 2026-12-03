@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { DebtFormModal, type DebtFormPrefill } from "@/components/debts/DebtFormModal";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { evaluateTransactionBalance } from "@/lib/account-balance";
 import { api } from "@/lib/api";
 import { useOverspendingProtection } from "@/lib/app-preferences";
 import { getCurrencySymbol, toStoredUsd } from "@/lib/currency";
 import type { Account, Category } from "@/lib/database-types";
+import { detectDebtFinancedAccount } from "@/lib/debts";
 import { notifyEvent, toast } from "@/lib/notifications";
 
 type QuickAddTransactionModalProps = {
@@ -34,6 +36,8 @@ export function QuickAddTransactionModal({ open, onClose }: QuickAddTransactionM
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [debtPromptPrefill, setDebtPromptPrefill] = useState<DebtFormPrefill | null>(null);
+  const [debtModalOpen, setDebtModalOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -92,13 +96,15 @@ export function QuickAddTransactionModal({ open, onClose }: QuickAddTransactionM
     setSaving(true);
     setError("");
     try {
+      const storedAmt = toStoredUsd(numericAmount);
+      const usedDate = transactionDate || currentLocalDate();
       const created = await api.transactions.create({
         type: txType,
         description: description.trim(),
-        amount: toStoredUsd(numericAmount),
+        amount: storedAmt,
         category_id: txType === "expense" ? categoryId || null : null,
         account_id: accountId || null,
-        transaction_date: transactionDate || currentLocalDate(),
+        transaction_date: usedDate,
         notes: notes.trim() || null,
       });
       void notifyEvent({
@@ -109,10 +115,23 @@ export function QuickAddTransactionModal({ open, onClose }: QuickAddTransactionM
         related_entity_id: created?.id ?? null,
       });
       window.dispatchEvent(new Event("mybudget-transactions-changed"));
+
+      const detection = txType === "expense" ? detectDebtFinancedAccount(selectedAccount) : null;
       setDescription("");
       setAmount("");
       setNotes("");
-      onClose();
+
+      if (detection?.detected) {
+        setDebtPromptPrefill({
+          name: description.trim(),
+          debt_type: detection.suggestedDebtType,
+          provider: detection.suggestedProvider,
+          original_amount: storedAmt,
+          start_date: usedDate,
+        });
+      } else {
+        onClose();
+      }
     } catch (reason) {
       const msg = reason instanceof Error ? reason.message : "Could not save transaction.";
       setError(msg);
@@ -155,6 +174,39 @@ export function QuickAddTransactionModal({ open, onClose }: QuickAddTransactionM
           </button>
         </div>
 
+        {debtPromptPrefill ? (
+          <div className="mt-4 space-y-4 border border-amber-500/30 bg-amber-50/70 p-4 dark:border-amber-500/25 dark:bg-amber-950/20">
+            <div>
+              <p className="text-[0.6rem] font-bold uppercase tracking-[0.16em] text-amber-800 dark:text-amber-300">
+                Debt Auto-Detection
+              </p>
+              <p className="mt-1 text-sm font-semibold">
+                This appears to be a debt-financed purchase.
+              </p>
+              <p className="mt-1 text-xs text-ink-soft dark:text-[#cfc2af]">
+                Do you want to create a debt entry for {debtPromptPrefill.provider}?
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <ActionButton
+                type="button"
+                onClick={() => {
+                  setDebtPromptPrefill(null);
+                  onClose();
+                }}
+              >
+                Expense Only
+              </ActionButton>
+              <ActionButton
+                type="button"
+                primary
+                onClick={() => setDebtModalOpen(true)}
+              >
+                Create Debt
+              </ActionButton>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Type Toggle */}
           <div className="grid grid-cols-2 border border-ink/15 dark:border-white/15">
@@ -339,7 +391,27 @@ export function QuickAddTransactionModal({ open, onClose }: QuickAddTransactionM
             </ActionButton>
           </div>
         </form>
+        )}
       </div>
+
+      {debtModalOpen && debtPromptPrefill && (
+        <DebtFormModal
+          open={debtModalOpen}
+          editing={null}
+          prefill={debtPromptPrefill}
+          accounts={accounts}
+          onClose={() => {
+            setDebtModalOpen(false);
+            setDebtPromptPrefill(null);
+            onClose();
+          }}
+          onSaved={() => {
+            setDebtModalOpen(false);
+            setDebtPromptPrefill(null);
+            onClose();
+          }}
+        />
+      )}
     </div>
   );
 }

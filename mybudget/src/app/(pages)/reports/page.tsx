@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { formatDisplayDate, useDateFormat } from "@/lib/app-preferences";
 import { formatCurrency } from "@/lib/currency";
+import { computeDebtProgress, computeNetWorthSummary } from "@/lib/debts";
 import type { DashboardData, FinancialGoal, Transaction } from "@/lib/database-types";
 import { useSectionHidden } from "@/lib/privacy-preferences";
 
@@ -455,6 +456,123 @@ export default function ReportsPage() {
               </p>
             </section>
           </div>
+
+          {/* Debt & Net Worth Metrics */}
+          {(() => {
+            const debtsList = data.debts ?? [];
+            const debtPayments = data.debtPayments ?? [];
+            const activeDebts = debtsList.filter(
+              (d) => d.is_active && Number(d.current_balance) > 0,
+            );
+            const totalDebt = activeDebts.reduce((s, d) => s + Number(d.current_balance), 0);
+            const totalOriginal = debtsList.reduce((s, d) => s + Number(d.original_amount), 0);
+            const totalCurrentAll = debtsList.reduce((s, d) => s + Number(d.current_balance), 0);
+            const debtReduction = Math.max(0, totalOriginal - totalCurrentAll);
+            const reductionPct = computeDebtProgress(totalOriginal, totalCurrentAll);
+
+            const currentMonthPrefix = now
+              ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+              : "";
+            const monthlyDebtPayments = currentMonthPrefix
+              ? debtPayments
+                  .filter((p) => p.payment_date.startsWith(currentMonthPrefix))
+                  .reduce((s, p) => s + Number(p.amount), 0)
+              : 0;
+
+            const { assets, liabilities, netWorth } = computeNetWorthSummary(
+              data.accounts ?? [],
+              debtsList,
+            );
+
+            const monthlyByMonth = new Map<string, number>();
+            for (const p of debtPayments) {
+              const ym = p.payment_date.slice(0, 7);
+              monthlyByMonth.set(ym, (monthlyByMonth.get(ym) ?? 0) + Number(p.amount));
+            }
+            const recentDebtMonths = Array.from(monthlyByMonth.entries())
+              .sort((a, b) => b[0].localeCompare(a[0]))
+              .slice(0, 4);
+
+            return (
+              <section className="mt-5 border border-ink/15 bg-paper p-5 sm:p-6 dark:border-white/10 dark:bg-[#211b17]">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/10 pb-4 dark:border-white/10">
+                  <div>
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-ember-deep">
+                      Debts &amp; Net Worth
+                    </p>
+                    <h2 className="mt-1 font-display text-xl font-bold">
+                      Obligations, Liabilities &amp; Debt Trends
+                    </h2>
+                  </div>
+                  <p className="text-xs text-ink-soft dark:text-[#cfc2af]">
+                    Assets {formatCurrency(assets, "reports")} − Liabilities{" "}
+                    {formatCurrency(liabilities, "reports")}
+                  </p>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  <div>
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.14em] text-ink-soft dark:text-[#cfc2af]">
+                      Total Debt / Liabilities
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums text-ember-deep">
+                      {formatCurrency(Math.max(totalDebt, liabilities), "reports")}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.14em] text-ink-soft dark:text-[#cfc2af]">
+                      Debt Reduction
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">
+                      {formatCurrency(debtReduction, "reports")}
+                    </p>
+                    <p className="mt-0.5 text-[0.65rem] text-ink-soft dark:text-[#cfc2af]">
+                      {reductionPct}% paid off
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.14em] text-ink-soft dark:text-[#cfc2af]">
+                      Debt Payments (This Month)
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums">
+                      {formatCurrency(monthlyDebtPayments, "reports")}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.14em] text-ink-soft dark:text-[#cfc2af]">
+                      Net Worth
+                    </p>
+                    <p className="mt-2 font-display text-2xl font-bold tabular-nums">
+                      {formatCurrency(netWorth, "reports")}
+                    </p>
+                  </div>
+                </div>
+
+                {recentDebtMonths.length > 0 && (
+                  <div className="mt-5 border-t border-ink/10 pt-4 dark:border-white/10">
+                    <p className="text-[0.58rem] font-bold uppercase tracking-[0.14em] text-ink-soft dark:text-[#cfc2af]">
+                      Monthly Debt Activity
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {recentDebtMonths.map(([ym, totalPaid]) => (
+                        <div
+                          key={ym}
+                          className="border border-ink/10 bg-cream/55 px-3 py-2.5 dark:border-white/10 dark:bg-[#17120f]"
+                        >
+                          <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-ink-soft dark:text-[#cfc2af]">
+                            {ym}
+                          </p>
+                          <p className="mt-1 text-base font-bold tabular-nums">
+                            {formatCurrency(totalPaid, "reports")}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })()}
 
           <section className="mt-5 border border-ink/15 bg-paper p-5 sm:p-6 dark:border-white/10 dark:bg-[#211b17]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

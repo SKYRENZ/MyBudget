@@ -1,4 +1,5 @@
 import { addDaysToDateKey, getDaysRemaining, getTodayDateKey } from "@/lib/ai-usage";
+import { computeNextDueDate } from "@/lib/debts";
 import { getRequestUser } from "@/lib/supabase-server";
 
 type CandidateNotification = {
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       recurringRes,
       skippedLogsRes,
       aiAccountsRes,
+      debtsRes,
       existingKeysRes,
     ] = await Promise.all([
       auth.supabase.from("categories").select("id,name,monthly_budget").eq("user_id", auth.user.id),
@@ -74,6 +76,11 @@ export async function POST(request: Request) {
         .from("ai_credit_accounts")
         .select("id,provider_name,account_email,predicted_reset_date")
         .eq("user_id", auth.user.id),
+      auth.supabase
+        .from("debts")
+        .select("id,name,provider,due_day,start_date,current_balance,is_active")
+        .eq("user_id", auth.user.id)
+        .eq("is_active", true),
       auth.supabase
         .from("notifications")
         .select("event_key")
@@ -216,6 +223,43 @@ export async function POST(request: Request) {
             related_entity_type: "ai_credit_account",
             related_entity_id: acc.id,
             event_key: `ai_reset_soon:${acc.id}:${acc.predicted_reset_date}`,
+          });
+        }
+      }
+    }
+
+    // 6. Debt due notifications (7 days, 3 days, tomorrow)
+    if (!debtsRes.error) {
+      for (const debt of debtsRes.data ?? []) {
+        if (Number(debt.current_balance) <= 0) continue;
+        const nextDue = computeNextDueDate(Number(debt.due_day), debt.start_date, todayKey);
+        const days = getDaysRemaining(nextDue, todayKey);
+        if (days === 1) {
+          candidates.push({
+            title: "Debt Due Tomorrow",
+            message: `${debt.name} (${debt.provider}) payment is due tomorrow.`,
+            type: "warning",
+            related_entity_type: "debt",
+            related_entity_id: debt.id,
+            event_key: `debt_due_1:${debt.id}:${nextDue}`,
+          });
+        } else if (days === 3) {
+          candidates.push({
+            title: "Debt Due in 3 Days",
+            message: `${debt.name} (${debt.provider}) payment is due in 3 days.`,
+            type: "warning",
+            related_entity_type: "debt",
+            related_entity_id: debt.id,
+            event_key: `debt_due_3:${debt.id}:${nextDue}`,
+          });
+        } else if (days === 7) {
+          candidates.push({
+            title: "Debt Due in 7 Days",
+            message: `${debt.name} (${debt.provider}) payment is due in 7 days.`,
+            type: "info",
+            related_entity_type: "debt",
+            related_entity_id: debt.id,
+            event_key: `debt_due_7:${debt.id}:${nextDue}`,
           });
         }
       }
