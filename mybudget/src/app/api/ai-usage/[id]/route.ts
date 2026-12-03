@@ -1,4 +1,5 @@
 import { computePredictedResetDate, isValidDateKey } from "@/lib/ai-usage";
+import { getUserAccessContext } from "@/lib/rbac-server";
 import { getRequestUser, jsonError } from "@/lib/supabase-server";
 
 export async function GET(
@@ -7,6 +8,11 @@ export async function GET(
 ) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
+
+  const access = await getUserAccessContext(auth.supabase, auth.user);
+  if (!access.canAccessAiTracker) {
+    return Response.json({ error: "Access denied." }, { status: 403 });
+  }
 
   const resolved = context?.params ? await context.params : null;
   const id = resolved?.id;
@@ -30,6 +36,11 @@ export async function PUT(
 ) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
+
+  const access = await getUserAccessContext(auth.supabase, auth.user);
+  if (!access.canAccessAiTracker) {
+    return Response.json({ error: "Access denied." }, { status: 403 });
+  }
 
   const resolved = context?.params ? await context.params : null;
   const id = resolved?.id;
@@ -129,6 +140,11 @@ export async function DELETE(
 ) {
   const auth = await getRequestUser(request);
   if (!("supabase" in auth)) return Response.json({ error: auth.error }, { status: auth.status });
+
+  const access = await getUserAccessContext(auth.supabase, auth.user);
+  if (!access.canAccessAiTracker) {
+    return Response.json({ error: "Access denied." }, { status: 403 });
+  }
 
   const resolved = context?.params ? await context.params : null;
   const id = resolved?.id;

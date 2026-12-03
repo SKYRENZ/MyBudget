@@ -1,5 +1,6 @@
 import { addDaysToDateKey, getDaysRemaining, getTodayDateKey } from "@/lib/ai-usage";
 import { computeNextDueDate } from "@/lib/debts";
+import { getUserAccessContext } from "@/lib/rbac-server";
 import { getRequestUser } from "@/lib/supabase-server";
 
 type CandidateNotification = {
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
   const soonDateKey = addDaysToDateKey(todayKey, 3);
 
   try {
+    const access = await getUserAccessContext(auth.supabase, auth.user);
     const [
       categoriesRes,
       budgetsRes,
@@ -72,10 +74,12 @@ export async function POST(request: Request) {
         .eq("user_id", auth.user.id)
         .eq("status", "skipped")
         .eq("acknowledged", false),
-      auth.supabase
-        .from("ai_credit_accounts")
-        .select("id,provider_name,account_email,predicted_reset_date")
-        .eq("user_id", auth.user.id),
+      access.canAccessAiTracker
+        ? auth.supabase
+            .from("ai_credit_accounts")
+            .select("id,provider_name,account_email,predicted_reset_date")
+            .eq("user_id", auth.user.id)
+        : Promise.resolve({ data: [], error: null }),
       auth.supabase
         .from("debts")
         .select("id,name,provider,due_day,start_date,current_balance,is_active")

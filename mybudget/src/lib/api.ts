@@ -109,6 +109,10 @@ export const api = {
         hide_accounts?: boolean;
         hide_goals_savings?: boolean;
         hide_reports?: boolean;
+        role?: "admin" | "user";
+        ai_tracker_enabled?: boolean;
+        developer_tools_enabled?: boolean;
+        beta_features_enabled?: boolean;
       }>,
     update: (body: {
       full_name?: string;
@@ -121,6 +125,9 @@ export const api = {
       hide_accounts?: boolean;
       hide_goals_savings?: boolean;
       hide_reports?: boolean;
+      ai_tracker_enabled?: boolean;
+      developer_tools_enabled?: boolean;
+      beta_features_enabled?: boolean;
     }) =>
       authorizedFetch("/api/profile", { method: "PUT", body: JSON.stringify(body) }),
   },

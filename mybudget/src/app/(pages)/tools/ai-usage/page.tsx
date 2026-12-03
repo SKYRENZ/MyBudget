@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { useAccessControl } from "@/lib/access-control";
 import { AiAccountDetailModal } from "@/components/tools/AiAccountDetailModal";
 import { AiUsageAgenda } from "@/components/tools/AiUsageAgenda";
 import { AiUsageCalendar } from "@/components/tools/AiUsageCalendar";
@@ -41,6 +43,8 @@ const STATUS_BADGE_STYLES: Record<AiUsageStatus, string> = {
 };
 
 export default function AiUsageTrackerPage() {
+  const router = useRouter();
+  const access = useAccessControl();
   const [accounts, setAccounts] = useState<AiCreditAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -63,6 +67,12 @@ export default function AiUsageTrackerPage() {
   }
 
   useEffect(() => {
+    if (!access.hydrated) return;
+    if (!access.canAccessAiTracker) {
+      router.replace("/dashboard");
+      return;
+    }
+
     api.aiUsage
       .list()
       .then((rows) => {
@@ -82,7 +92,7 @@ export default function AiUsageTrackerPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [access.hydrated, access.canAccessAiTracker, router]);
 
   function handleSelectProvider(provider: string) {
     setSelectedProvider(provider);
@@ -227,6 +237,17 @@ export default function AiUsageTrackerPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!access.hydrated || !access.canAccessAiTracker) {
+    return (
+      <Container>
+        <div className="mt-8 space-y-4">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-48" />
+        </div>
+      </Container>
+    );
   }
 
   return (
